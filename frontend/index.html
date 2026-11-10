@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DP Project — конфигуратор устройства</title>
+    <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+    <div id="splashScreen" class="splash-screen">
+        <div class="splash-content">
+            <div class="spinner"></div>
+            <h2>Загрузка конфигурации...</h2>
+        </div>
+    </div>
+
+    <button class="save-all-btn" id="saveAllBtn" style="display: none;">💾 Сохранить</button>
+    <button class="hamburger" id="hamburger" style="display: none;">
+        <span></span><span></span><span></span>
+    </button>
+
+    <div class="menu">
+        <div class="logo">DP Project</div>
+        <h2>МЕНЮ</h2>
+        <div class="menu-item active" data-tab="wifi">Wi-Fi</div>
+        <div class="menu-item" data-tab="timeouts">Задержки</div>
+        <div class="menu-item" data-tab="integrations">Интеграции</div>
+        <div class="menu-item" data-tab="objects">Объекты</div>
+        <div class="menu-item" data-tab="general">Общее</div>
+        <div class="menu-item" data-tab="variables">Переменные</div>
+        <div class="menu-item" data-tab="example">Пример</div>
+    </div>
+
+    <div class="content">
+        <div class="tab-content active" id="wifi">
+            <h1>Wi-Fi</h1>
+            <form id="wifiForm">
+                <div class="form-group">
+                    <label for="ssid">SSID:</label>
+                    <input type="text" id="ssid" name="ssid">
+                </div>
+                <div class="form-group">
+                    <label for="password">Password:</label>
+                    <input type="password" id="password" name="password">
+                </div>
+                <div class="form-group">
+                    <label for="apSsid">AP SSID:</label>
+                    <input type="text" id="apSsid" name="apSsid">
+                </div>
+                <div class="form-group">
+                    <label for="apPassword">AP Password:</label>
+                    <input type="password" id="apPassword" name="apPassword">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="timeouts">
+            <h1>Задержки</h1>
+            <form id="timeoutsForm">
+                <div class="form-group">
+                    <label for="objectsReadTimeoutMs">Опрос объектов (мс):</label>
+                    <input type="number" id="objectsReadTimeoutMs" name="objectsReadTimeoutMs">
+                </div>
+                <div class="form-group">
+                    <label for="wiFiTxIntervalMs">Отправка по Wi-Fi (мс):</label>
+                    <input type="number" id="wiFiTxIntervalMs" name="wiFiTxIntervalMs">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="integrations">
+            <h1>Интеграции</h1>
+            <form id="integrationsForm">
+                <div class="form-group">
+                    <label for="serverUrl">URL сервера:</label>
+                    <input type="text" id="serverUrl" name="serverUrl">
+                </div>
+                <div class="form-group">
+                    <label for="serverToken">Токен:</label>
+                    <input type="text" id="serverToken" name="serverToken">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="objects">
+            <h1>Объекты</h1>
+            <p class="hint">
+                Текущая конфигурация объектов устройства (JSON, только чтение).
+                Для редактирования используйте вкладку «Переменные».
+            </p>
+            <pre id="objectsJson"></pre>
+        </div>
+
+        <div class="tab-content" id="variables">
+            <h1>Переменные</h1>
+            <p class="hint">
+                Объекты устройства: <code>var_float</code>, <code>var_bool</code>, <code>relay</code>.
+                «Значение» показывает то, что видят потребители (с учётом мока), «Задание» доступно
+                только объектам, принимающим запись. Мок — маска на чтении: он приоритетнее
+                записанного значения и снимается отдельной кнопкой.
+                «Вкл.» — участие объекта в опросе, телеметрии и управлении; выключённое реле
+                сначала нужно выключить через «Задание».
+            </p>
+            <div class="table-wrap">
+                <table class="var-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Имя</th>
+                            <th>Переменная</th>
+                            <th>Тип</th>
+                            <th>Вкл.</th>
+                            <th>Значение</th>
+                            <th>Задание</th>
+                            <th>Мок</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody id="variablesBody">
+                        <tr><td colspan="9" class="empty-row">Загрузка...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h2>Добавить переменную</h2>
+            <form id="addVariableForm" class="inline-form">
+                <div class="form-group">
+                    <label for="newVarType">Тип:</label>
+                    <select id="newVarType" name="type">
+                        <option value="var_float">var_float</option>
+                        <option value="var_bool">var_bool</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="newVarId">ID:</label>
+                    <input type="text" id="newVarId" name="id" placeholder="temp2" required>
+                </div>
+                <div class="form-group">
+                    <label for="newVarName">Имя:</label>
+                    <input type="text" id="newVarName" name="name" placeholder="Test Variable"
+                           pattern="[A-Za-z0-9 ._-]+"
+                           title="Только латиница, цифры, пробел, точка, дефис и подчёркивание"
+                           required>
+                </div>
+                <div class="form-group">
+                    <label for="newVarVariable">Переменная:</label>
+                    <input type="text" id="newVarVariable" name="variable" placeholder="temperature2" required>
+                </div>
+                <div class="form-group" id="initialFloatGroup">
+                    <label for="newVarInitialFloat">Начальное значение:</label>
+                    <input type="number" step="any" id="newVarInitialFloat" name="initialFloat" value="0">
+                </div>
+                <div class="form-group" id="initialBoolGroup" style="display:none;">
+                    <label for="newVarInitialBool">Начальное значение:</label>
+                    <select id="newVarInitialBool" name="initialBool">
+                        <option value="false">false</option>
+                        <option value="true">true</option>
+                    </select>
+                </div>
+                <div class="form-group" id="unitGroup">
+                    <label for="newVarUnit">Единица:</label>
+                    <input type="text" id="newVarUnit" name="unit" placeholder="C">
+                </div>
+                <div class="form-group">
+                    <label for="newVarDescription">Описание:</label>
+                    <input type="text" id="newVarDescription" name="description" placeholder="Example variable">
+                </div>
+                <button type="submit" class="primary-btn">Добавить</button>
+            </form>
+        </div>
+
+        <div class="tab-content" id="general">
+            <h1>Общее</h1>
+            <form id="generalForm">
+                <div class="form-group">
+                    <label for="deviceName">Имя устройства:</label>
+                    <input type="text" id="deviceName" name="deviceName">
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-content" id="example">
+            <h1>Демонстрационная вкладка</h1>
+            <p>Это пример вкладки, которую можно расширить.</p>
+        </div>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>

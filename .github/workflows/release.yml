@@ -1,0 +1,110 @@
+name: Release
+
+# Автоматический релиз: при пуше тега вида v1.2.3 workflow собирает
+# frontend и прошивку, создаёт GitHub Release и прикладывает артефакты.
+# Порядок и предусловия описаны в docs/development.md §11.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Существующий тег для релиза, например v1.1.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "name=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install --upgrade platformio
+
+      - name: Build firmware and filesystem
+        run: |
+          pio run
+          pio run -t buildfs
+
+      - name: Collect release assets
+        run: |
+          mkdir -p release_assets
+          find bin -type f \( -name 'Device_FW_*.bin' -o -name 'Device_FS_*.bin' \
+            -o -name 'bootloader.bin' -o -name 'partitions.bin' \) \
+            -exec cp {} release_assets/ \;
+          VERSION=$(python3 -c "import json;print(json.load(open('data/config/version.json'))['version'])")
+          echo "Build version: $VERSION" >> release_notes_prefix.txt
+          ls -l release_assets
+
+      - name: Extract release notes from CHANGELOG
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          tag = os.environ["RELEASE_TAG"].lstrip("v")
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(
+              r"^## \[%s\][^\n]*\n(.*?)(?=^## \[|\Z)" % re.escape(tag),
+              re.M | re.S,
+          )
+          match = pattern.search(text)
+          body = match.group(1).strip() if match else ""
+          if not body:
+              body = "Release " + os.environ["RELEASE_TAG"]
+          prefix = pathlib.Path("release_notes_prefix.txt").read_text(encoding="utf-8").strip()
+          pathlib.Path("release_notes.md").write_text(body + "\n\n" + prefix + "\n", encoding="utf-8")
+          PY
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.name }}
+          body_path: release_notes.md
+          files: release_assets/*
+          generate_release_notes: false

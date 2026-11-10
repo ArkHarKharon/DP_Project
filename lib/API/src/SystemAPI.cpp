@@ -1,0 +1,203 @@
+#include "SystemAPI.hpp"
+#include "AppConfig.hpp"
+#include "WiFiManager.hpp"
+#include "ITransport.hpp"
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include <WiFi.h>
+#include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+// ---- Отложенная перезагрузка вне потока async-сервера --------------
+// Ответ 200 должен уйти в сокет до ESP.restart(), поэтому перезагрузка
+// выполняется отдельной одноразовой задачей, а не в обработчике.
+static void sysRestartTask(void*) {
+    vTaskDelay(pdMS_TO_TICKS(300));
+    ESP.restart();
+}
+
+// ---- Вспомогательная: аккумуляция тела запроса -------------------
+static bool sysAccumBody(AsyncWebServerRequest* req,
+                          uint8_t* data, size_t len,
+                          size_t index, size_t total, String& out) {
+    if (index == 0) {
+        char* buf = (char*)malloc(total + 1);
+        if (!buf) { req->send(500, "application/json",
+                              R"({"status":"error","msg":"oom"})"); return false; }
+        req->_tempObject = buf;
+    }
+    if (!req->_tempObject) return false;
+    char* buf = (char*)req->_tempObject;
+    memcpy(buf + index, data, len);
+    if (index + len >= total) {
+        buf[total] = '\0'; out = String(buf);
+        free(req->_tempObject); req->_tempObject = nullptr;
+        return true;
+    }
+    return false;
+}
+
+// ---- Загрузка секции в JSON для ответа ---------------------------
+static String configSectionToJSON(const String& section) {
+    const char* path = nullptr;
+    if (section == "wifi")              path = WiFiConfig::FILE;
+    else if (section == "integrations") path = IntegrationsConfig::FILE;
+    else if (section == "hardware")     path = HardwareConfig::FILE;
+    else if (section == "device")       path = DeviceConfig::FILE;
+    else if (section == "timeouts")     path = TimeOutsConfig::FILE;
+    else {
+        JsonDocument err;
+        err["status"] = "error";
+        err["msg"] = "unknown section";
+        String out;
+        serializeJson(err, out);
+        return out;
+    }
+
+    JsonDocument doc;
+    if (AppConfig::loadJSON(section.c_str(), path, doc)) {
+        String out;
+        serializeJson(doc, out);
+        return out;
+    } else {
+        JsonDocument fallback;
+        fallback["status"] = "error";
+        fallback["msg"] = "config file missing or broken";
+        String out;
+        serializeJson(fallback, out);
+        return out;
+    }
+}
+
+// ---- Применение JSON к секции конфига ----------------------------
+static bool applyConfigSection(const String& section, const String& body) {
+    auto& cfg = AppConfig::instance();
+
+    JsonDocument doc;
+    if (deserializeJson(doc, body) != DeserializationError::Ok) return false;
+
+    if (section == "wifi") {
+        if (doc["ssid"].is<const char*>())       cfg.wifi.ssid       = doc["ssid"].as<String>();
+        if (doc["password"].is<const char*>())   cfg.wifi.password   = doc["password"].as<String>();
+        if (doc["apPassword"].is<const char*>()) cfg.wifi.apPassword = doc["apPassword"].as<String>();
+        return cfg.wifi.save();
+    }
+    if (section == "integrations") {
+        cfg.integrations.servers.clear();
+        for (JsonObjectConst s : doc["servers"].as<JsonArrayConst>())
+            cfg.integrations.servers.push_back({s["url"] | "", s["token"] | ""});
+        return cfg.integrations.save();
+    }
+    if (section == "hardware") {
+        JsonObjectConst rs = doc["rs485"];
+        cfg.hardware.rs485Tx     = rs["tx"]      | cfg.hardware.rs485Tx;
+        cfg.hardware.rs485Rx     = rs["rx"]      | cfg.hardware.rs485Rx;
+        cfg.hardware.rs485De     = rs["de"]      | cfg.hardware.rs485De;
+        cfg.hardware.rs485Re     = rs["re"]      | cfg.hardware.rs485Re;
+        cfg.hardware.rs485Uart   = rs["uart"]    | cfg.hardware.rs485Uart;
+        cfg.hardware.rs485Baud   = rs["baud"]    | cfg.hardware.rs485Baud;
+        cfg.hardware.rs485AutoTX = rs["auto_tx"] | cfg.hardware.rs485AutoTX;
+        return cfg.hardware.save();
+    }
+    if (section == "device") {
+        if (doc["deviceName"].is<const char*>()) cfg.device.deviceName = doc["deviceName"].as<String>();
+        cfg.device.sendPayloadMode = static_cast<SendPayloadMode>(
+            doc["sendPayloadMode"] | static_cast<int>(cfg.device.sendPayloadMode));
+        return cfg.device.save();
+    }
+    if (section == "timeouts") {
+        cfg.timeouts.objectsReadTimeoutMs = doc["objectsReadTimeoutMs"] | cfg.timeouts.objectsReadTimeoutMs;
+        cfg.timeouts.wiFiTxIntervalMs     = doc["wiFiTxIntervalMs"]     | cfg.timeouts.wiFiTxIntervalMs;
+        return cfg.timeouts.save();
+    }
+    return false;
+}
+
+// ==================================================================
+void SystemAPI::registerRoutes(AsyncWebServer& server) {
+
+    // ---- GET /api/system/status ----------------------------------
+    server.on("/api/system/status", HTTP_GET,
+        [](AsyncWebServerRequest* req) {
+            JsonDocument doc;
+            doc["uptime"]        = millis() / 1000;
+            doc["freeHeap"]      = ESP.getFreeHeap();
+            doc["heapMin"]       = ESP.getMinFreeHeap();
+            doc["maxAllocHeap"]  = ESP.getMaxAllocHeap();
+            doc["taskCount"]     = uxTaskGetNumberOfTasks();
+            doc["chipRev"]       = ESP.getChipRevision();
+            doc["flashSize"]     = ESP.getFlashChipSize();
+            doc["cpuFreqMHz"]    = ESP.getCpuFreqMHz();
+            doc["deviceName"]    = AppConfig::instance().device.deviceName;
+
+            JsonObject wifi = doc["wifi"].to<JsonObject>();
+            wifi["connected"] = WiFi.status() == WL_CONNECTED;
+            wifi["ssid"]      = WiFi.SSID();
+            wifi["ip"]        = WiFi.localIP().toString();
+            wifi["rssi"]      = WiFi.RSSI();
+            wifi["apMode"]    = WiFi.getMode() == WIFI_AP;
+            wifi["apIp"]      = WiFi.softAPIP().toString();
+
+            String out; serializeJson(doc, out);
+            req->send(200, "application/json", out);
+        });
+
+    // ---- GET /api/config?section=... ------------------------------
+    server.on("/api/config", HTTP_GET,
+        [](AsyncWebServerRequest* req) {
+            if (!req->hasParam("section")) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"section param required"})");
+                return;
+            }
+            String section = req->getParam("section")->value();
+            req->send(200, "application/json", configSectionToJSON(section));
+        });
+
+    // ---- POST /api/config?section=... -----------------------------
+    server.on("/api/config", HTTP_POST,
+        [](AsyncWebServerRequest*) {}, nullptr,
+        [](AsyncWebServerRequest* req, uint8_t* data, size_t len,
+           size_t index, size_t total) {
+            String body;
+            if (!sysAccumBody(req, data, len, index, total, body)) return;
+
+            if (!req->hasParam("section")) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"section param required"})");
+                return;
+            }
+            String section = req->getParam("section")->value();
+            bool ok = applyConfigSection(section, body);
+            req->send(ok ? 200 : 400, "application/json",
+                ok ? R"({"status":"ok"})"
+                   : R"({"status":"error","msg":"parse or save failed"})");
+        });
+
+    // ---- POST /api/system/restart --------------------------------
+    server.on("/api/system/restart", HTTP_POST,
+        [](AsyncWebServerRequest* req) {
+            req->send(200, "application/json", R"({"status":"ok","msg":"restarting"})");
+            if (xTaskCreate(sysRestartTask, "sysRestart", 2048, nullptr, 1, nullptr) != pdPASS) {
+                Serial.println("[SystemAPI] restart task create failed");
+            }
+        });
+
+    // ---- GET /api/system/files -----------------------------------
+    server.on("/api/system/files", HTTP_GET,
+        [](AsyncWebServerRequest* req) {
+            JsonDocument doc;
+            JsonArray arr = doc.to<JsonArray>();
+            File root = LittleFS.open("/");
+            File file = root.openNextFile();
+            while (file) {
+                JsonObject f = arr.add<JsonObject>();
+                f["name"] = String(file.name());
+                f["size"] = file.size();
+                file = root.openNextFile();
+            }
+            String out; serializeJson(doc, out);
+            req->send(200, "application/json", out);
+        });
+}

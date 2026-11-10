@@ -1,0 +1,22 @@
+// config.js — централизованная конфигурация приложения
+
+export const ENDPOINTS = {
+    saveWifi:         '/api/config?section=wifi',
+    saveGeneral:      '/api/config?section=device',
+    saveTimeouts:     '/api/config?section=timeouts',
+    saveIntegrations: '/api/config?section=integrations',
+    // Объекты не являются секцией конфига: читаются и заменяются через ObjectsAPI.
+    getObjects:       '/api/nocode/objects',
+    replaceObjects:   '/api/nocode/objects/replace',
+    addObject:        '/api/nocode/objects/add',
+    deleteObject:     '/api/nocode/objects/delete',
+    enableObject:     '/api/nocode/objects/enable',
+    // all=1 — включая выключенные объекты, чтобы ими можно было управлять из UI
+    getVariables:     '/api/nocode/variables?all=1',
+    setVariable:      '/api/nocode/variables/set',
+    setMock:          '/api/testing/mock',
+    clearMock:        '/api/testing/mock/clear',
+    restart:          '/api/system/restart'
+};
+
+export const CONFIG_SECTIONS = ['wifi', 'device', 'timeouts', 'integrations', 'hardware'];

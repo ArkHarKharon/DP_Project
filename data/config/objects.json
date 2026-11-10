@@ -1,0 +1,26 @@
+[
+  {
+    "id": "relay1",
+    "name": "Test Relay",
+    "type": "relay",
+    "variable": "relay1",
+    "enabled": true,
+    "config": {
+      "pin": 5,
+      "active_level": "LOW",
+      "initial_state": false
+    }
+  },
+  {
+    "id": "temp1",
+    "name": "Test Sensor",
+    "type": "var_float",
+    "variable": "temperature",
+    "enabled": true,
+    "config": {
+      "initial": 25.0,
+      "unit": "C",
+      "description": "Example float variable"
+    }
+  }
+]

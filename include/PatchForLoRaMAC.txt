@@ -1,0 +1,16 @@
+*** Патч в src/loramac/region/RegionEU868.c: ***
+
+case PHY_DEF_MAX_EIRP:
+{
+    // Оригинальная реализация
+    //phyParam.fValue = EU868_DEFAULT_MAX_EIRP;
+
+    // Кастомное решение через внешнюю функцию, совместимую с 'C'
+    extern float getEirpForLoRaWAN();
+    float EU868_MAX_EIRP_SI_CUSTOM = getEirpForLoRaWAN();
+    phyParam.fValue = EU868_MAX_EIRP_SI_CUSTOM;
+    break;
+}
+
+*** Дополнительно в src/loramac/region/RegionEU868.h изменить значение параметра EU868_DEFAULT_ANTENNA_GAIN на: ***
+#define EU868_DEFAULT_ANTENNA_GAIN                  0.0f
