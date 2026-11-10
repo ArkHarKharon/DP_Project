@@ -31,10 +31,11 @@
 | 2026-11-10 | Memory Bank | `index.md` + 7 файлов (L0/L1/L2), версия `0.1.0` в `CHANGELOG.md` |
 | 2026-11-10 | `python`-скрипты сборки | `apply_all_patches.py`, `gzip_data.py`, `copy_bins.py` отработали в составе `pio run` |
 | 2026-11-10 | `pio run` | `SUCCESS`, 68.70 с, `tmp/verify/build_20261110.log` |
-| 2026-11-10 | `npm ci` (frontend) | выполняется, Node.js v24.18.1 / npm 11.16.0 |
+| 2026-11-10 | `npm ci` (frontend) | `SUCCESS`, 15 пакетов, 3 с (Node.js v24.18.1, npm 11.16.0) |
+| 2026-11-10 | `npm run build` | `SUCCESS`, 62 мс; ассеты в `data/`, версия `10.11.2026.12.02` |
+| 2026-11-10 | `pio run -t buildfs` | `SUCCESS`, 8.08 с; `Device_FW/FS_10.11.2026.12.02.bin` в `bin/11-2026/10-11-2026/` |
 
-Не выполнено: `npm run build`, `pio run -t buildfs`, прошивка платы, smoke-тест
-API на устройстве.
+Не выполнено: прошивка платы и smoke-тест API на устройстве.
 
 ## 3. Статус критериев готовности (`projectbrief.md` §6)
 
@@ -43,7 +44,7 @@ API на устройстве.
 - [x] Memory Bank инициализирован.
 - [x] Репозиторий инициализирован, первый коммит создан.
 - [x] `pio run` проходит без ручных правок.
-- [ ] Frontend собран, ассеты в `data/`.
+- [x] Frontend собран, ассеты в `data/` (`pio run -t buildfs` — `SUCCESS`).
 - [ ] Устройство прошито, AP `DP_Project-AP`, UI и API проверены.
 - [ ] Доменные объекты и вкладки frontend добавлены и проверены.
 

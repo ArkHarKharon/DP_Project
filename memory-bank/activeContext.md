@@ -22,10 +22,14 @@
 - `pio run` — `SUCCESS` (68.70 с; лог `tmp/verify/build_20261110.log`);
   предупреждения `GPIO_PIN_COUNT redefined` унаследованы от build-флагов шаблона
   и не являются ошибками.
-- Frontend: зависимости ставятся (`npm ci`, Node.js v24.18.1, npm 11.16.0);
-  ассеты в `data/` пока не собраны — там только `config/*.json` (+ `.gz` от сборки).
-- Версия сборки в `data/config/version.json` — `28.10.2026.15.20` (унаследована
-  от шаблона), обновится при `npm run build`.
+- Frontend: `npm ci` (Node.js v24.18.1, npm 11.16.0) и `npm run build` — успешно;
+  ассеты в `data/` (`index.html`, `style.css`, `bundle.js`), `.gz`-сжатие выполнено
+  при `buildfs`.
+- `pio run -t buildfs` — `SUCCESS` (8.08 с); артефакты в `bin/11-2026/10-11-2026/`:
+  `Device_FW_10.11.2026.12.02.bin`, `Device_FS_10.11.2026.12.02.bin`.
+- Версия сборки в `data/config/version.json` — `10.11.2026.12.02`
+  (обновляется автоматически при `npm run build`).
+- Git: ветка `main`, первый коммит `61d53f8` (каркас + переименование).
 - Прошивка платы не выполнялась — требует отдельного подтверждения.
 
 ## 2. Открытые вопросы
@@ -42,8 +46,8 @@
 2. [x] Инициализировать Memory Bank и `CHANGELOG.md`.
 3. [x] Выполнить `git init` и первый коммит.
 4. [x] Проверить сборку прошивки `pio run` — `SUCCESS`.
-5. [ ] Завершить `npm ci`, выполнить `npm run build`, проверить ассеты в `data/`
-   и `pio run -t buildfs`.
+5. [x] Завершить `npm ci`, выполнить `npm run build`, проверить ассеты в `data/`
+   и `pio run -t buildfs` — выполнено 2026-11-10 (версия `10.11.2026.12.02`).
 6. [ ] Определить доменную логику: объекты, вкладки frontend, API-модули.
 7. [ ] Обновить `data/config/objects.json` под объекты проекта.
 8. [ ] Проверить пины в `lib/BoardPins/include/BoardPins.hpp`.
