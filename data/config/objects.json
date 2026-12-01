@@ -22,5 +22,16 @@
       "unit": "C",
       "description": "Example float variable"
     }
+  },
+  {
+    "id": "light1",
+    "name": "Illuminance",
+    "type": "bh1750",
+    "variable": "illuminance",
+    "enabled": true,
+    "config": {
+      "address": 35,
+      "unit": "lx"
+    }
   }
 ]

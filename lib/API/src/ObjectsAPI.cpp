@@ -185,6 +185,16 @@ void ObjectsAPI::registerRoutes(AsyncWebServer& server) {
         });
 
 
+    // ---- POST /api/nocode/variables/refresh ---------------------
+    // Внеочередной опрос объектов: UI просит свежие значения, не дожидаясь
+    // objectsReadTimeoutMs. Тело запроса не нужно.
+    server.on("/api/nocode/variables/refresh", HTTP_POST,
+        [](AsyncWebServerRequest* req) {
+            RTOSManager::requestDataUpdate();
+            req->send(200, "application/json",
+                      R"({"status":"ok","msg":"refresh requested"})");
+        });
+
     // ---- GET /api/nocode/variables ------------------------------
     server.on("/api/nocode/variables", HTTP_GET,
         [](AsyncWebServerRequest* req) {

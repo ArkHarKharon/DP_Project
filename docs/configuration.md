@@ -107,6 +107,10 @@
 
 > Пин должен быть доступен в variant `heltec_V4`: GPIO 25 на этой плате недоступен,
 > в примере используется GPIO 5 — сверьте с фактической распайкой.
+> **Важно для V4.3:** GPIO 5 занят управлением FEM (`KCT8103L_PA_CTX`), GPIO 2 —
+> `CSD`, GPIO 46 — режим PA, GPIO 7 — питание FEM (см. variant Meshtastic
+> `heltec_v4`). Если радио планируется использовать, реле лучше перенести на
+> свободный пин, например 6.
 
 ### var_float
 
@@ -134,6 +138,28 @@
 }
 ```
 
+### bh1750
+
+```json
+{
+  "id": "light1",
+  "name": "Illuminance",
+  "type": "bh1750",
+  "variable": "illuminance",
+  "enabled": true,
+  "config": { "address": 35, "unit": "lx" }
+}
+```
+
+- Датчик освещённости GA302 на `BH1750FVI`, шина `Wire1` (SDA 4 / SCL 3).
+- `address`: `35` (`0x23`) при `ADDR` = GND, `92` (`0x5C`) при `ADDR` = VCC.
+  JSON не поддерживает hex-литералы, поэтому адрес пишется десятичным числом.
+- `unit` — необязательное, по умолчанию `lx` (единица отдаётся в API и на OLED).
+- Объект read-only: `writable` = `false`; `enabled` переключается через
+  `POST /api/nocode/objects/enable`.
+- При ошибке I2C или отсутствии датчика значение помечается недействительным
+  (`value: null`, `valid: false`, `rawValid: false`) — мусор в телеметрию не попадает.
+  Если датчик подключён после старта, объект переинициализируется не чаще раза в 5 с.
 - Файл загружается `ObjectManager::loadFromLittleFS()` при старте.
 - Изменения — через `/api/nocode/objects/replace`, `/api/nocode/objects/delete`
   или редактирование файла с последующей перезагрузкой.

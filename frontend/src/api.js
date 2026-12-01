@@ -99,6 +99,13 @@ export async function fetchVariables() {
     return result.success && Array.isArray(result.data) ? result.data : null;
 }
 
+// Попросить устройство опросить объекты немедленно (без тела запроса).
+// Ответ приходит раньше, чем значения обновятся в кэше, поэтому после
+// вызова нужно подождать один цикл objectReadTask и перечитать переменные.
+export function requestVariablesRefresh() {
+    return requestJson(ENDPOINTS.refreshVariables, { method: 'POST' });
+}
+
 export function setVariable(variable, value) {
     return postJson(ENDPOINTS.setVariable, { variable, value });
 }

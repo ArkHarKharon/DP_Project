@@ -28,10 +28,10 @@
 | 2 | Настройка `BOOT_KEY` (вход, подтяжка) и `LED_BUILTIN` (выход) |
 | 3 | Создание `gPayloadMutex`, `gWifiSendTrigger` и `gObjectReadTrigger` |
 | 4 | `Wire1.begin(WIRE1_SDA, WIRE1_SCL)` — шина датчиков |
-| 5 | `OledManager::init()` + `displayMcuInit()` |
+| 5 | `OledManager::init()` + `displayMcuInit()`, `BatteryMonitor::begin()` |
 | 6 | `LittleFS.begin(true)` — монтирование файловой системы |
 | 7 | `AppConfig::loadAll()` — загрузка секций из NVS |
-| 8 | `registerObjectTypes()` — `relay`, `var_float`, `var_bool` |
+| 8 | `registerObjectTypes()` — `relay`, `var_float`, `var_bool`, `bh1750` |
 | 9 | `ObjectManager::loadFromLittleFS()` + `initAll()` |
 | 10 | `WiFiManager::begin()` — STA или AP |
 | 11 | `HttpServer::begin()` — маршруты и запуск |
@@ -47,7 +47,7 @@
 | Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` (заготовка, не подключён) |
 | Сеть | `WiFiManager`, `HttpServer` |
 | API | `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
-| Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `ObjectManager` |
+| Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`, `Bh1750Object`), `ObjectManager` |
 | Телеметрия | `DevicePayload`, `Transports` (`ITransport`, `HttpTransport`) |
 | Задачи и интерфейс | `RTOSManager`, `OledManager`, `DeepSleepManager` (заготовка, не подключён в `src/main.cpp`) |
 
@@ -65,7 +65,7 @@
 ## 5. Поток данных
 
 ```text
-Объекты (RelayObject, VarFloatObject, VarBoolObject)
+Объекты (RelayObject, VarFloatObject, VarBoolObject, Bh1750Object)
         │ readValues()
         ▼
 ObjectManager: _floatValues / _boolValues / _validFlags (mutex)

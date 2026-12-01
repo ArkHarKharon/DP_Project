@@ -258,6 +258,38 @@ body {
     cursor: pointer;
 }
 
+/* Заголовок вкладки с кнопкой действия (например, «Обновить») */
+
+.tab-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;   /* кнопка действия — у правого края */
+    gap: 12px;
+}
+
+.tab-head h1 {
+    margin: 0;
+}
+
+.refresh-btn {
+    padding: 4px 10px;
+    font-size: 13px;
+    background: #2c3e50;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.refresh-btn:hover {
+    background: #1a252f;
+}
+
+.refresh-btn:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
 @media (max-width: 768px) {
     .menu {
         position: static;

@@ -1,6 +1,7 @@
 import {
     fetchConfig, saveConfig, fetchVariables, setVariable,
-    addObject, deleteObject, enableObject, setMock, clearMock
+    addObject, deleteObject, enableObject, setMock, clearMock,
+    requestVariablesRefresh
 } from './api.js';
 import { ENDPOINTS } from './config.js';
 
@@ -84,7 +85,7 @@ async function loadObjects() {
 }
 
 // ------------------------------------------------------------------
-//  Переменные (var_float / var_bool)
+//  Переменные (все объекты: реле, глобальные переменные, датчики)
 // ------------------------------------------------------------------
 
 function makeCell(text) {
@@ -118,9 +119,10 @@ function renderVariables(list) {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    // Вкладка управляет только глобальными переменными.
-    const vars = (Array.isArray(list) ? list : [])
-        .filter(v => v.type === 'var_float' || v.type === 'var_bool' || v.type === 'relay');
+    // Показываем все объекты: реле и глобальные переменные управляемы,
+    // датчики (например, bh1750) read-only — в колонке «Задание» у них «—»,
+    // но их значения и моки нужны в этой же таблице.
+    const vars = Array.isArray(list) ? list : [];
 
     if (vars.length === 0) {
         const tr = document.createElement('tr');
@@ -300,6 +302,25 @@ async function loadVariables() {
     renderVariables(list);
 }
 
+// Кнопка «Обновить»: просит устройство опросить объекты немедленно,
+// затем перечитывает таблицу. Без запроса refresh значения могут быть
+// старыми до objectsReadTimeoutMs (по умолчанию 15 с).
+async function refreshVariables() {
+    const btn = document.getElementById('refreshVariablesBtn');
+    const label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Обновление…'; }
+
+    try {
+        const result = await requestVariablesRefresh();
+        // Ответ уходит раньше, чем objectReadTask обновит кэш: ждём цикл.
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await loadVariables();
+        showStatus(result.success ? 'Значения обновлены.' : result.message, !result.success);
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = label || '↻ Обновить'; }
+    }
+}
+
 // ------------------------------------------------------------------
 //  Сохранение секций конфигурации
 // ------------------------------------------------------------------
@@ -462,6 +483,7 @@ document.getElementById('addVariableForm')?.addEventListener('submit', (e) => {
 });
 
 document.getElementById('newVarType')?.addEventListener('change', syncInitialFieldVisibility);
+document.getElementById('refreshVariablesBtn')?.addEventListener('click', refreshVariables);
 
 // Обработка навигации
 document.querySelectorAll('.menu-item').forEach(item => {

@@ -6,6 +6,7 @@
 // /api/nocode/objects/delete  POST   — удалить {id}
 // /api/nocode/variables       GET    — все текущие значения
 // /api/nocode/variables/set   POST   — setGlobalFloat/Bool
+// /api/nocode/variables/refresh POST — внеочередной опрос объектов (без тела)
 // /api/nocode/tasks           GET    — список задач
 // /api/nocode/tasks           POST   — создать задачу
 // /api/nocode/tasks/delete    POST   — удалить {id}

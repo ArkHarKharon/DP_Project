@@ -1,6 +1,7 @@
 #include "SystemAPI.hpp"
 #include "AppConfig.hpp"
 #include "WiFiManager.hpp"
+#include "BatteryMonitor.hpp"
 #include "ITransport.hpp"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -138,6 +139,15 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             wifi["rssi"]      = WiFi.RSSI();
             wifi["apMode"]    = WiFi.getMode() == WIFI_AP;
             wifi["apIp"]      = WiFi.softAPIP().toString();
+
+            // Батарея: замер делает oledTask (BatteryMonitor::update), здесь
+            // читается кэш — АЦП в async-обработчике не опрашивается.
+            const BatteryMonitor& bat = BatteryMonitor::instance();
+            JsonObject battery = doc["battery"].to<JsonObject>();
+            battery["valid"]   = bat.valid();
+            battery["percent"] = bat.percent();   // -1 = нет данных
+            if (bat.valid()) battery["voltage"] = serialized(String(bat.voltage(), 2));
+            else             battery["voltage"] = nullptr;
 
             String out; serializeJson(doc, out);
             req->send(200, "application/json", out);

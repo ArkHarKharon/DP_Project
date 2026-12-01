@@ -12,11 +12,13 @@
 #include "WiFiManager.hpp"
 #include "HttpServer.hpp"
 #include "OledManager.hpp"
+#include "BatteryMonitor.hpp"
 #include "RTOSManager.hpp"
 #include "ObjectManager.hpp"
 #include "ObjectRegistry.hpp"
 #include "RelayObject.hpp"
 #include "VarObjects.hpp"
+#include "Bh1750Object.hpp"
 #include "DevicePayload.hpp"
 #include "HttpTransport.hpp"
 
@@ -29,6 +31,7 @@ static void registerObjectTypes() {
     reg.registerType("relay", [](JsonObjectConst s) { return (AbstractDeviceObject*)new RelayObject(s); });
     reg.registerType("var_float", [](JsonObjectConst s) { return (AbstractDeviceObject*)new VarFloatObject(s); });
     reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObject*)new VarBoolObject(s); });
+    reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*)new Bh1750Object(s); });
 }
 
 void setup() {
@@ -57,6 +60,11 @@ void setup() {
     // ---- OLED ---------------------------------------------------
     OledManager::instance().init();
     OledManager::instance().displayMcuInit();
+
+    // ---- Контроль батареи ---------------------------------------
+    // Настройка ADC и пина включения делителя; первый замер сделает
+    // oledTask в updateDisplay().
+    BatteryMonitor::instance().begin();
 
     // ---- LittleFS -----------------------------------------------
     if (!LittleFS.begin(true)) {

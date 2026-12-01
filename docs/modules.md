@@ -7,6 +7,7 @@
 | Модуль | Путь | Назначение | ReadMe |
 |---|---|---|---|
 | BoardPins | `lib/BoardPins` | Алиасы пинов платы, RS485, Vext | описан здесь |
+| BatteryMonitor | `lib/BatteryMonitor` | Напряжение и заряд батареи (ADC GPIO1) | [ReadMe](../lib/BatteryMonitor/ReadMe.md) |
 | AppConfig | `lib/AppConfig` | Секции конфигурации, NVS/LittleFS | [ReadMe](../lib/AppConfig/ReadMe.md) |
 | NVSStorage | `lib/NVSStorage` | Обёртка над `Preferences` | [ReadMe](../lib/NVSStorage/ReadMe.md) |
 | FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток (заготовка, не подключён) | [ReadMe](../lib/FlashDebug/ReadMe.md) |
@@ -31,7 +32,7 @@
 
 | Модуль | Назначение | ReadMe |
 |---|---|---|
-| DeviceObjects | `AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject` | описан здесь |
+| DeviceObjects | `AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`, `Bh1750Object` | описан здесь |
 | ObjectManager | Владелец объектов, кэш, моки, CRUD | [ReadMe](../lib/ObjectManager/ReadMe.md) |
 
 ### Типы объектов
@@ -41,10 +42,16 @@
 | `relay` | `RelayObject` | `pin`, `active_level` (`LOW`/`HIGH`), `initial_state` |
 | `var_float` | `VarFloatObject` | `initial`, `unit`, `description` |
 | `var_bool` | `VarBoolObject` | `initial`, `description` |
+| `bh1750` | `Bh1750Object` | `address` (`35` = `0x23`, `92` = `0x5C`), `unit` |
+
+`bh1750` — датчик освещённости GA302 (`BH1750FVI`) на шине `Wire1` (SDA 4 / SCL 3);
+переменная `illuminance`, единица `lx`. Объект read-only: `writable()` = `false`,
+`setEnabled()` поддерживается.
 
 Capability-методы `AbstractDeviceObject`: `writable()` — принимает ли объект запись
 через `POST /api/nocode/variables/set`; `setEnabled()` — поддерживает ли переключение
-флага `enabled`. У `relay`, `var_float`, `var_bool` оба метода возвращают `true`.
+флага `enabled`. У `relay`, `var_float`, `var_bool` оба метода возвращают `true`;
+у `bh1750` — только `setEnabled()`.
 Подробнее — в [extending.md](extending.md).
 
 Регистрация типов — в `src/main.cpp`, функция `registerObjectTypes()`:
@@ -54,6 +61,7 @@ auto& reg = ObjectRegistry::instance();
 reg.registerType("relay", [](JsonObjectConst s) { return (AbstractDeviceObject*)new RelayObject(s); });
 reg.registerType("var_float", [](JsonObjectConst s) { return (AbstractDeviceObject*)new VarFloatObject(s); });
 reg.registerType("var_bool", [](JsonObjectConst s) { return (AbstractDeviceObject*)new VarBoolObject(s); });
+reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*)new Bh1750Object(s); });
 ```
 
 ## Телеметрия и транспорт

@@ -1,6 +1,7 @@
 #include "OledManager.hpp"
 #include "ObjectManager.hpp"
 #include "AppConfig.hpp"
+#include "BatteryMonitor.hpp"
 #include <WiFi.h>
 
 // Singleton realisation
@@ -141,13 +142,64 @@ void OledManager::drawFooter(const String& left, size_t pageNumber) {
 }
 
 // ================================================================== //
+//  Индикатор заряда батареи: «87%» + иконка в правом верхнем углу    //
+//  системной страницы. Нет данных (нет батареи / нет ответа делителя) //
+//  — «--» и пустой корпус.                                           //
+// ================================================================== //
+// drawFitted() определён ниже (рядом со страницей переменной) — здесь
+// нужно объявление, чтобы использовать его на системной странице.
+static void drawFitted(int16_t x, int16_t y, const String& text, uint16_t maxWidth);
+
+static constexpr int16_t BAT_ICON_W = 16;   // корпус
+static constexpr int16_t BAT_ICON_H = 9;
+static constexpr int16_t BAT_TIP_W  = 2;    // контакт справа
+static constexpr int16_t BAT_GAP    = 3;    // процент ↔ иконка
+
+// Ширина блока «процент + иконка» при текущем шрифте (ArialMT_Plain_10).
+static int16_t batteryBlockWidth(int percent) {
+    const String text = (percent < 0) ? String("--") : String(percent) + "%";
+    return (int16_t)display.getStringWidth(text) + BAT_GAP + BAT_ICON_W + BAT_TIP_W;
+}
+
+// rightX — правый край блока (внешний край контакта иконки).
+static void drawBatteryIndicator(int16_t rightX, int16_t y, int percent) {
+    const String text = (percent < 0) ? String("--") : String(percent) + "%";
+    const int16_t iconX = rightX - BAT_ICON_W - BAT_TIP_W;
+
+    display.setTextAlignment(TEXT_ALIGN_RIGHT);
+    display.drawString(iconX - BAT_GAP, y, text);
+
+    display.drawRect(iconX, y + 1, BAT_ICON_W, BAT_ICON_H);
+    display.fillRect(iconX + BAT_ICON_W, y + 3, BAT_TIP_W, BAT_ICON_H - 4);
+
+    if (percent < 0) {
+        // Нет данных: две черты внутри корпуса.
+        display.drawLine(iconX + 5, y + 4, iconX + 10, y + 4);
+        display.drawLine(iconX + 5, y + 6, iconX + 10, y + 6);
+    } else {
+        const int16_t innerW = BAT_ICON_W - 4;   // 12 px полезной ширины
+        int16_t fill = (int16_t)((innerW * constrain(percent, 0, 100) + 50) / 100);
+        if (percent > 0 && fill < 1) fill = 1;   // «не пусто» при малом заряде
+        if (fill > 0) display.fillRect(iconX + 2, y + 3, fill, BAT_ICON_H - 4);
+    }
+
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+}
+
+// ================================================================== //
 //  Страница 1: системный статус                                       //
 // ================================================================== //
 void OledManager::renderSystemPage() {
     display.setFont(ArialMT_Plain_10);
     display.setTextAlignment(TEXT_ALIGN_LEFT);
 
-    display.drawString(0, 0, AppConfig::instance().device.deviceName);
+    // Заряд батареи — справа в первой строке; имя устройства обрезается
+    // по оставшейся ширине, чтобы не наезжать на индикатор.
+    const int pct = BatteryMonitor::instance().percent();
+    const int16_t batW = batteryBlockWidth(pct);
+    drawFitted(0, 0, AppConfig::instance().device.deviceName,
+               (uint16_t)(display.width() - batW - 4));
+    drawBatteryIndicator(display.width() - 1, 0, pct);
 
     unsigned long uptime = millis() / 1000;
     display.drawString(0, 12, "Up: " + String(uptime) + "s");
@@ -261,6 +313,9 @@ void OledManager::renderVariablePage(const OledPageItem& item) {
 //  Значения обновляются каждый кадр, страница меняется по таймеру.    //
 // ================================================================== //
 void OledManager::updateDisplay() {
+    // 0. Напряжение батареи (внутри — троттлинг BAT_SAMPLE_INTERVAL_MS)
+    BatteryMonitor::instance().update();
+
     // 1. Актуализируем кэш метаданных при изменении состава объектов
     rebuildPages();
 

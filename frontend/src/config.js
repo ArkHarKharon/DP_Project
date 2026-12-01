@@ -13,6 +13,8 @@ export const ENDPOINTS = {
     enableObject:     '/api/nocode/objects/enable',
     // all=1 — включая выключенные объекты, чтобы ими можно было управлять из UI
     getVariables:     '/api/nocode/variables?all=1',
+    // внеочередной опрос объектов на устройстве (кнопка «Обновить»)
+    refreshVariables: '/api/nocode/variables/refresh',
     setVariable:      '/api/nocode/variables/set',
     setMock:          '/api/testing/mock',
     clearMock:        '/api/testing/mock/clear',

@@ -41,9 +41,19 @@
     "rssi": 0,
     "apMode": true,
     "apIp": "192.168.4.1"
+  },
+  "battery": {
+    "valid": true,
+    "percent": 42,
+    "voltage": "3.87"
   }
 }
 ```
+
+- `battery` — оценка заряда (`BatteryMonitor`): `valid` — измерение правдоподобно
+  (`2.5…4.6 В`), `percent` — `0..100` (`-1` = нет данных), `voltage` — В строкой
+  с двумя знаками (`null`, если данных нет). Опрос АЦП выполняет `oledTask`
+  (раз в 5 с), API читает готовое значение.
 
 ### GET /api/system/files
 
@@ -91,6 +101,7 @@
 | POST | `/api/nocode/objects/replace` | Полностью заменить набор объектов |
 | GET | `/api/nocode/variables` | Снимок значений переменных |
 | POST | `/api/nocode/variables/set` | Установить значение переменной |
+| POST | `/api/nocode/variables/refresh` | Внеочередной опрос объектов (без тела) |
 | GET | `/api/nocode/object-types` | Зарегистрированные типы |
 
 ### GET /api/nocode/objects
@@ -263,10 +274,28 @@
     но выключен или не принимает запись (например, датчик);
   - `404 {"status":"error","msg":"variable not found"}` — переменной нет среди объектов.
 
+### POST /api/nocode/variables/refresh
+
+Тело не требуется. Обработчик вызывает `RTOSManager::requestDataUpdate()` —
+`objectReadTask` выполняет внеочередной цикл опроса, не дожидаясь
+`objectsReadTimeoutMs` (по умолчанию 15 с).
+
+```json
+{ "status": "ok", "msg": "refresh requested" }
+```
+
+- Ответ приходит **до** обновления кэша: значения нужно читать через
+  `GET /api/nocode/variables` спустя один цикл задачи (~0.3 с).
+- Используется кнопкой «↻ Обновить» во вкладке «Переменные» веб-конфигуратора
+  и доступен приложению для «ручного» опроса датчиков.
+- Побочный эффект: `objectReadTask` после публикации снимка вызывает
+  `requestSend()`, поэтому при настроенных интеграциях телеметрия уйдёт
+  немедленно (см. [data-pipeline.md](data-pipeline.md) §5).
+
 ### GET /api/nocode/object-types
 
 ```json
-["relay", "var_float", "var_bool"]
+["relay", "var_float", "var_bool", "bh1750"]
 ```
 
 ---
