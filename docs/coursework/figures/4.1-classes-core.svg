@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="165.0mm" height="98.0mm" viewBox="0 0 623.62 370.39">
+  <rect x="0" y="0" width="623.62" height="370.39" fill="#ffffff"/>
+  <rect x="7.56" y="113.39" width="257.01" height="150.93" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="136.06" y="126.12" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="10.67">«abstract»</text>
+  <text x="136.06" y="141.82" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold" font-style="italic">AbstractDeviceObject</text>
+  <line x1="7.56" y1="155.38" x2="264.57" y2="155.38" stroke="#000000" stroke-width="1.51"/>
+  <text x="13.23" y="167.74" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- id · name · variable</text>
+  <text x="13.23" y="182.62" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- typeName · unit · enabled</text>
+  <line x1="7.56" y1="194.97" x2="264.57" y2="194.97" stroke="#000000" stroke-width="1.51"/>
+  <text x="13.23" y="207.32" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ begin() · read() · readValues()</text>
+  <text x="13.23" y="222.20" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ writeFloat() · writeBool()</text>
+  <text x="13.23" y="237.08" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ writable() · setEnabled()</text>
+  <text x="13.23" y="251.96" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ getUnit() · toJSON()</text>
+  <rect x="309.92" y="7.56" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="21.03" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">Bh1750Object</text>
+  <text x="462.99" y="35.67" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">датчик освещённости · 0x23</text>
+  <rect x="309.92" y="52.91" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="66.38" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">Scd40Object</text>
+  <text x="462.99" y="81.02" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">датчик CO₂ · 0x62</text>
+  <rect x="309.92" y="98.27" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="111.74" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">Sht40Object</text>
+  <text x="462.99" y="126.38" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">датчик T/RH · 0x44</text>
+  <rect x="309.92" y="143.62" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="157.09" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">RelayObject</text>
+  <text x="462.99" y="171.73" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">исполнитель · вывод GPIO</text>
+  <rect x="309.92" y="188.98" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="202.44" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">SmartActuatorObject</text>
+  <text x="462.99" y="217.08" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">исполнитель · сущность шлюза</text>
+  <rect x="309.92" y="234.33" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="247.80" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">IrBlasterObject</text>
+  <text x="462.99" y="262.44" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">исполнитель · ИК-коды</text>
+  <rect x="309.92" y="279.69" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="293.15" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">VarFloatObject</text>
+  <text x="462.99" y="307.79" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">уставка · границы значения</text>
+  <rect x="309.92" y="325.04" width="306.14" height="41.57" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="462.99" y="338.51" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">VarBoolObject</text>
+  <text x="462.99" y="353.15" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">уставка · режим вкл/выкл</text>
+  <polyline points="287.24,28.35 287.24,345.83" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,28.35 309.92,28.35" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,73.70 309.92,73.70" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,119.06 309.92,119.06" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,164.41 309.92,164.41" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,209.76 309.92,209.76" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,255.12 309.92,255.12" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,300.47 309.92,300.47" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,345.83 309.92,345.83" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="287.24,188.85 264.57,188.85" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polygon points="264.57,188.85 251.72,194.52 251.72,183.18" fill="#ffffff" stroke="#000000" stroke-width="1.13" transform="rotate(180.00 264.57 188.85)"/>
+</svg>

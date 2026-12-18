@@ -1,0 +1,15 @@
+%% Рисунок 5.2 — Функциональная схема программного обеспечения
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"14px","primaryColor":"#ffffff","primaryBorderColor":"#333333","lineColor":"#333333"},"flowchart":{"curve":"linear","nodeSpacing":20,"rankSpacing":34,"htmlLabels":true,"wrappingWidth":620}}}%%
+flowchart TB
+  L1["<b>1. Драйверы</b><br/>Датчики I²C: SCD40 · SHT40 · BH1750 · дисплей SSD1306 · АЦП аккумулятора · ИК-передатчик"]
+  L2["<b>2. Объектная модель</b><br/>ObjectRegistry · ObjectManager (кэш, мьютекс) · AppConfig / NVSStorage"]
+  L3["<b>3. Логика управления</b><br/>ControlManager → ClimateController: уставка · гистерезис · мин. интервал · проверка valid"]
+  L4["<b>4. Публикация</b><br/>DevicePayload → HttpTransport (телеметрия) · HttpCommandTransport (команды)"]
+  L5["<b>5. Потребители</b><br/>HttpServer + API · OledManager · WiFiManager"]
+
+  L1 --> L2
+  L2 --> L3
+  L2 --> L4
+  L3 -->|"команда"| L4
+  L4 --> L5
+

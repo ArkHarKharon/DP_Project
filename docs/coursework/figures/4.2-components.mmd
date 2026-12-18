@@ -1,0 +1,42 @@
+%% Рисунок 4.2 — Компонентная схема подсистем
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"14px","primaryColor":"#ffffff","primaryBorderColor":"#333333","lineColor":"#333333"},"flowchart":{"curve":"linear","nodeSpacing":20,"rankSpacing":30,"htmlLabels":true,"wrappingWidth":420}}}%%
+flowchart TB
+  subgraph EXT["Внешние системы"]
+    direction LR
+    WEB["Веб-конфигуратор"]
+    APK["Мобильное приложение"]
+    SRV["Сервер телеметрии"]
+    GW["Шлюз умного дома"]
+  end
+
+  HW["Датчики I²C · OLED-модуль · аккумулятор"]
+
+  subgraph FW["Встроенное программное обеспечение устройства"]
+    direction TB
+    CFG["Конфигурация<br/>AppConfig · NVSStorage"]
+    OBJ["Объектная модель<br/>ObjectRegistry · ObjectManager<br/>DeviceObjects"]
+    CTL["Управление<br/>ControlManager · ClimateController<br/>ICommandTransport"]
+    PUB["Публикация<br/>DevicePayload · ITransport"]
+    NET["Сеть и API<br/>WiFiManager · HttpServer · SystemAPI<br/>ObjectsAPI · TransportAPI · TestingAPI"]
+    VIEW["Представление<br/>OledManager"]
+    SVC["Служебные<br/>RTOSManager · BatteryMonitor<br/>DeepSleepManager"]
+  end
+
+  WEB --> NET
+  APK --> NET
+  NET --> OBJ
+  CFG --> OBJ
+  HW --> OBJ
+  OBJ --> CTL
+  OBJ --> PUB
+  OBJ --> VIEW
+  OBJ -. "задачи" .-> SVC
+  CTL --> PUB
+  PUB --> SRV
+  CTL --> GW
+
+  classDef ext fill:#f7f7f7,stroke:#888888,stroke-dasharray:4 3
+  class HW,WEB,APK,SRV,GW ext
+
+
+

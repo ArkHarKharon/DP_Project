@@ -1,0 +1,37 @@
+%% Рисунок 5.3 — Схема электрическая структурная (ГОСТ 2.701)
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"14px","primaryColor":"#ffffff","primaryBorderColor":"#333333","lineColor":"#333333"},"flowchart":{"curve":"linear","nodeSpacing":30,"rankSpacing":60,"htmlLabels":true}}}%%
+flowchart LR
+  subgraph DEV["Устройство"]
+    direction TB
+    A1["A1<br/>Контроллер"]
+    A2["A2<br/>SCD40"]
+    A3["A3<br/>SHT40"]
+    A4["A4<br/>BH1750"]
+    A5["A5<br/>OLED-модуль"]
+    A6["A6<br/>Узел заряда<br/>и стабилизации"]
+    A7["A7<br/>ИК-передатчик"]
+    GB1[("GB1<br/>Аккумулятор")]
+  end
+
+  subgraph EXTV["Внешние устройства"]
+    direction TB
+    HA1["HA1<br/>Шлюз умного дома"]
+    EA1["EA1<br/>Кондиционер"]
+    EA2["EA2<br/>Обогреватель"]
+  end
+
+  A1 ---|"I²C-1 · SDA/SCL"| A2
+  A1 ---|"I²C-1 · SDA/SCL"| A3
+  A1 ---|"I²C-1 · SDA/SCL"| A4
+  A1 ---|"I²C-0 · SDA/SCL/RST"| A5
+  A6 ---|"+3.3 В"| A1
+  GB1 --- A6
+  A1 ---|"ADC · GPIO37"| A6
+  A1 ---|"GPIO"| A7
+  A1 -. "Wi-Fi" .-> HA1
+  HA1 -. "Wi-Fi" .-> EA1
+  HA1 -. "Wi-Fi" .-> EA2
+  A7 -. "ИК" .-> EA1
+
+  classDef ext fill:#f7f7f7,stroke:#888888,stroke-dasharray:4 3
+  class HA1,EA1,EA2 ext

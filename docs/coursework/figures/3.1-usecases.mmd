@@ -1,0 +1,45 @@
+%% Рисунок 3.1 — Диаграмма вариантов использования (12 прецедентов)
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"15px","primaryColor":"#ffffff","primaryBorderColor":"#333333","lineColor":"#333333"},"flowchart":{"curve":"linear","nodeSpacing":35,"rankSpacing":60,"htmlLabels":true}}}%%
+flowchart LR
+  OP(["Оператор<br/>помещения"])
+  SI(["Сервисный<br/>инженер"])
+  UA(["Пользователь<br/>мобильного<br/>приложения"])
+  APP[["Мобильное<br/>приложение"]]
+  HVAC[["Климатическая<br/>техника / шлюз"]]
+
+  subgraph SYS["Система мониторинга и управления микроклиматом"]
+    direction TB
+    U1(["Просмотр показаний<br/>на дисплее"])
+    U2(["Просмотр состояния<br/>в веб-интерфейсе"])
+    U3(["Ручное управление<br/>техникой"])
+    U4(["Автоматическое<br/>поддержание уставки"])
+    U5(["Настройка уставок<br/>и правил"])
+    U6(["Выдача команды<br/>исполнительному устройству"])
+    U7(["Проверка достоверности<br/>данных канала"])
+    U8(["Настройка подключения<br/>к сети"])
+    U9(["Изменение состава каналов<br/>и периода опроса"])
+    U10(["Получение показаний<br/>по HTTP API"])
+    U11(["Передача телеметрии<br/>на внешний сервер"])
+    U12(["Обновление<br/>встроенного ПО"])
+  end
+
+  OP --- U1
+  OP --- U2
+  OP --- U3
+  OP --- U4
+  OP --- U5
+  SI --- U8
+  SI --- U9
+  SI --- U12
+  UA --- APP
+  APP --- U10
+  APP --- U11
+  U3 -. "«include»" .-> U6
+  U4 -. "«include»" .-> U6
+  U6 -. "«include»" .-> U7
+  U6 --- HVAC
+
+  classDef actor fill:#eef3ff,stroke:#33415c,stroke-width:1.5px
+  class OP,SI,UA actor
+  classDef ext fill:#f7f7f7,stroke:#888888,stroke-dasharray:4 3
+  class APP,HVAC ext

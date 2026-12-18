@@ -1,0 +1,41 @@
+%% Рисунок 5.1 — Структурная схема устройства
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"15px","primaryColor":"#ffffff","primaryBorderColor":"#333333","lineColor":"#333333"},"flowchart":{"curve":"linear","nodeSpacing":35,"rankSpacing":55,"htmlLabels":true}}}%%
+flowchart LR
+  MCU["Контроллер<br/>ESP32-S3<br/>16 МБ flash · Wi-Fi"]
+  B1(["Шина I²C-1<br/>SDA — GPIO4 · SCL — GPIO3"])
+  B0(["Шина I²C-0<br/>SDA — GPIO17 · SCL — GPIO18 · RST — GPIO21"])
+  SCD["SCD40<br/>0x62"]
+  SHT["SHT40<br/>0x44"]
+  BH["GA302 (BH1750)<br/>0x23"]
+  OLED["OLED SSD1306<br/>0x3C"]
+  GB["GB1<br/>Аккумулятор 1S Li-ion"]
+  A6["A6<br/>Узел заряда<br/>и стабилизации"]
+  DIV["Делитель напряжения<br/>ADC — GPIO1 · ключ — GPIO37"]
+  IR["A7<br/>ИК-передатчик<br/>GPIO"]
+  GW[["Шлюз умного дома"]]
+  AC["Кондиционер"]
+  HEAT["Обогреватель"]
+  USB["USB<br/>питание · прошивка"]
+
+  MCU ---|"I²C-1"| B1
+  B1 --- SCD
+  B1 --- SHT
+  B1 --- BH
+  MCU ---|"I²C-0"| B0
+  B0 --- OLED
+  USB --- MCU
+  USB --- A6
+  GB --- A6
+  A6 ---|"3.3 В"| MCU
+  GB --- DIV
+  DIV ---|"ADC"| MCU
+  MCU ---|"GPIO37"| DIV
+  MCU ---|"VEXT GPIO36"| A6
+  MCU ---|"Wi-Fi"| GW
+  GW --- AC
+  GW --- HEAT
+  MCU ---|"GPIO"| IR
+  IR -. "ИК-команды" .-> AC
+
+  classDef ext fill:#f7f7f7,stroke:#888888,stroke-dasharray:4 3
+  class GW,AC,HEAT ext

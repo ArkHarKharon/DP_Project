@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="165.0mm" height="119.0mm" viewBox="0 0 623.62 449.76">
+  <rect x="0" y="0" width="623.62" height="449.76" fill="#ffffff"/>
+  <rect x="196.54" y="90.71" width="226.77" height="120.94" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="309.92" y="134.91" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">A1</text>
+  <text x="309.92" y="151.18" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33">Контроллер ESP32-S3</text>
+  <text x="309.92" y="167.45" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33">Wi-Fi · 16 МБ flash</text>
+  <rect x="7.56" y="15.12" width="151.18" height="49.13" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="83.15" y="31.96" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">USB</text>
+  <text x="83.15" y="47.41" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">питание и прошивка</text>
+  <rect x="7.56" y="83.15" width="151.18" height="68.03" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="83.15" y="93.99" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A6</text>
+  <text x="83.15" y="109.44" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">Узел заряда</text>
+  <text x="83.15" y="124.89" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">и стабилизации</text>
+  <text x="83.15" y="140.35" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">+3,3 В</text>
+  <rect x="7.56" y="170.08" width="151.18" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="83.15" y="185.03" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">GB1</text>
+  <text x="83.15" y="200.48" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">Аккумулятор 1S Li-ion</text>
+  <rect x="7.56" y="234.33" width="151.18" height="68.03" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="83.15" y="246.39" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00" font-weight="bold">A6.1</text>
+  <text x="83.15" y="261.03" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">Делитель напряжения</text>
+  <text x="83.15" y="275.67" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">ADC — GPIO1</text>
+  <text x="83.15" y="290.31" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">ключ — GPIO37</text>
+  <rect x="461.10" y="30.24" width="154.96" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="538.58" y="45.19" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A2</text>
+  <text x="538.58" y="60.64" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">SCD40 · 0x62</text>
+  <rect x="461.10" y="90.71" width="154.96" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="538.58" y="105.66" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A3</text>
+  <text x="538.58" y="121.11" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">SHT40 · 0x44</text>
+  <rect x="461.10" y="151.18" width="154.96" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="538.58" y="166.13" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A4</text>
+  <text x="538.58" y="181.58" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">BH1750 · 0x23</text>
+  <rect x="461.10" y="249.45" width="154.96" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="538.58" y="264.40" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A5</text>
+  <text x="538.58" y="279.85" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">OLED SSD1306 · 0x3C</text>
+  <rect x="196.54" y="249.45" width="128.50" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="260.79" y="256.67" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">A7</text>
+  <text x="260.79" y="272.13" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">ИК-передатчик</text>
+  <text x="260.79" y="287.58" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">GPIO</text>
+  <rect x="196.54" y="317.48" width="128.50" height="45.35" fill="#ffffff" stroke="#000000" stroke-width="1.51" stroke-dasharray="2.4 1.4"/>
+  <text x="260.79" y="332.43" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67" font-weight="bold">HA1</text>
+  <text x="260.79" y="347.88" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.67">Шлюз умного дома</text>
+  <rect x="196.54" y="385.51" width="128.50" height="60.47" fill="#ffffff" stroke="#000000" stroke-width="1.51" stroke-dasharray="2.4 1.4"/>
+  <text x="260.79" y="408.43" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">EA1 кондиционер</text>
+  <text x="260.79" y="423.07" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">EA2 обогреватель</text>
+  <polyline points="83.15,64.25 83.15,83.15" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="83.15,151.18 83.15,170.08" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="83.15,215.43 83.15,234.33" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="158.74,113.39 196.54,113.39" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="158.74,253.23 173.86,253.23 173.86,166.30 196.54,166.30" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="423.31,188.98 442.20,188.98 442.20,52.91 461.10,52.91" fill="none" stroke="#000000" stroke-width="2.27"/>
+  <polyline points="442.20,113.39 461.10,113.39" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="442.20,173.86 461.10,173.86" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <text x="434.65" y="143.62" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="10.67" transform="rotate(-90.00 434.65 143.62)">I²C-1</text>
+  <polyline points="408.19,211.65 408.19,272.13 461.10,272.13" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <text x="400.63" y="241.89" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="10.67" transform="rotate(-90.00 400.63 241.89)">I²C-0</text>
+  <polyline points="260.79,211.65 260.79,249.45" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="362.83,211.65 362.83,340.16 325.04,340.16" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polyline points="260.79,362.83 260.79,385.51" fill="none" stroke="#000000" stroke-width="1.13"/>
+</svg>

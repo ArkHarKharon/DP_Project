@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="165.0mm" height="77.5mm" viewBox="0 0 623.62 292.91">
+  <rect x="0" y="0" width="623.62" height="292.91" fill="#ffffff"/>
+  <rect x="7.56" y="22.68" width="188.98" height="66.70" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="102.05" y="36.24" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">ObjectRegistry</text>
+  <line x1="7.56" y1="49.79" x2="196.54" y2="49.79" stroke="#000000" stroke-width="1.51"/>
+  <text x="13.23" y="62.15" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ registerType(type, factory)</text>
+  <text x="13.23" y="77.03" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ create(type, config)</text>
+  <rect x="211.65" y="22.68" width="219.21" height="106.29" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="321.26" y="36.24" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">ObjectManager</text>
+  <line x1="211.65" y1="49.79" x2="430.87" y2="49.79" stroke="#000000" stroke-width="1.51"/>
+  <text x="217.32" y="62.15" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- objects · values</text>
+  <text x="217.32" y="77.03" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- validFlags · mutex</text>
+  <line x1="211.65" y1="89.38" x2="430.87" y2="89.38" stroke="#000000" stroke-width="1.51"/>
+  <text x="217.32" y="101.73" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ loadFromSpec() · readAll()</text>
+  <text x="217.32" y="116.61" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ setValue() · toPayload()</text>
+  <rect x="453.54" y="22.68" width="162.52" height="91.41" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="534.80" y="36.24" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">DevicePayload</text>
+  <line x1="453.54" y1="49.79" x2="616.06" y2="49.79" stroke="#000000" stroke-width="1.51"/>
+  <text x="459.21" y="62.15" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- floatValues · boolValues</text>
+  <text x="459.21" y="77.03" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- valid · controlState</text>
+  <line x1="453.54" y1="89.38" x2="616.06" y2="89.38" stroke="#000000" stroke-width="1.51"/>
+  <text x="459.21" y="101.73" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ toJSON()</text>
+  <rect x="7.56" y="211.65" width="188.98" height="76.53" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="102.05" y="225.21" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">ControlManager</text>
+  <line x1="7.56" y1="238.77" x2="196.54" y2="238.77" stroke="#000000" stroke-width="1.51"/>
+  <text x="13.23" y="251.12" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- controllers</text>
+  <line x1="7.56" y1="263.48" x2="196.54" y2="263.48" stroke="#000000" stroke-width="1.51"/>
+  <text x="13.23" y="275.83" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ loadRules() · tick()</text>
+  <rect x="211.65" y="173.86" width="211.65" height="91.41" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="317.48" y="187.42" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="13.33" font-weight="bold">ClimateController</text>
+  <line x1="211.65" y1="200.97" x2="423.31" y2="200.97" stroke="#000000" stroke-width="1.51"/>
+  <text x="217.32" y="213.33" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- setpoint · mode</text>
+  <text x="217.32" y="228.21" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">- hysteresis · minSwitchInterval</text>
+  <line x1="211.65" y1="240.56" x2="423.31" y2="240.56" stroke="#000000" stroke-width="1.51"/>
+  <text x="217.32" y="252.91" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="12.00">+ evaluate() · command()</text>
+  <rect x="453.54" y="166.30" width="162.52" height="38.69" fill="#ffffff" stroke="#000000" stroke-width="1.51"/>
+  <text x="534.80" y="178.62" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="10.00">«см. рисунок 4.1»</text>
+  <text x="534.80" y="192.67" text-anchor="middle" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="11.33" font-weight="bold" font-style="italic">AbstractDeviceObject</text>
+  <polyline points="430.87,113.39 438.43,113.39 438.43,188.98 453.54,188.98" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polygon points="430.87,113.39 423.31,118.11 415.75,113.39 423.31,108.66" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(180.00 430.87 113.39)"/>
+  <polyline points="211.65,83.15 196.54,83.15" fill="none" stroke="#000000" stroke-width="1.13" stroke-dasharray="2.4 1.4"/>
+  <polygon points="196.54,83.15 186.71,87.50 186.71,78.80" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(180.00 196.54 83.15)"/>
+  <polyline points="430.87,75.59 453.54,75.59" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polygon points="453.54,75.59 443.72,79.94 443.72,71.24" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(0.00 453.54 75.59)"/>
+  <polyline points="423.31,173.86 423.31,143.62 325.04,143.62" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polygon points="325.04,143.62 315.21,147.97 315.21,139.28" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(180.00 325.04 143.62)"/>
+  <text x="340.16" y="154.96" text-anchor="start" dominant-baseline="middle" fill="#000000" font-family="Arial" font-size="10.67" stroke="#ffffff" stroke-width="2.6" paint-order="stroke">setValue()</text>
+  <polyline points="196.54,234.33 211.65,234.33" fill="none" stroke="#000000" stroke-width="1.13"/>
+  <polygon points="196.54,234.33 188.98,239.06 181.42,234.33 188.98,229.61" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(180.00 196.54 234.33)"/>
+  <polyline points="423.31,196.54 453.54,196.54" fill="none" stroke="#000000" stroke-width="1.13" stroke-dasharray="2.4 1.4"/>
+  <polygon points="453.54,196.54 443.72,200.88 443.72,192.19" fill="#000000" stroke="#000000" stroke-width="1.13" transform="rotate(0.00 453.54 196.54)"/>
+</svg>

@@ -1,0 +1,120 @@
+%% Рисунок 4.1 — Диаграмма классов ядра (датчики, уставки, исполнители, контур управления)
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Segoe UI, Arial","fontSize":"14px"}}}%%
+classDiagram
+  direction LR
+  class AbstractDeviceObject {
+    <<abstract>>
+    -String id
+    -String name
+    -String variable
+    -String typeName
+    -String unit
+    -bool enabled
+    +begin() bool
+    +read() void
+    +readValues() void
+    +writeFloat() bool
+    +writeBool() bool
+    +writable() bool
+    +setEnabled() bool
+    +getExportedVariables() String
+    +getUnit() String
+    +toJSON() String
+  }
+  class Bh1750Object {
+    -uint8_t address
+    +begin() bool
+    +read() void
+  }
+  class Scd40Object {
+    -uint8_t address
+    +begin() bool
+    +read() void
+  }
+  class Sht40Object {
+    -uint8_t address
+    +begin() bool
+    +read() void
+  }
+  class RelayObject {
+    -uint8_t pin
+    -bool activeLevel
+    +writeBool() bool
+  }
+  class SmartActuatorObject {
+    -String endpoint
+    -String protocol
+    +writeFloat() bool
+  }
+  class IrBlasterObject {
+    -uint16_t codeSet
+    +writeBool() bool
+  }
+  class VarFloatObject {
+    -float initial
+    -float minValue
+    -float maxValue
+  }
+  class VarBoolObject {
+    -bool initial
+  }
+  class ObjectRegistry {
+    +registerType() void
+    +create() AbstractDeviceObject
+  }
+  class ObjectManager {
+    -objects
+    -floatValues
+    -boolValues
+    -validFlags
+    -mutex
+    +loadFromSpec() bool
+    +initAll() void
+    +readAll() void
+    +setValue() bool
+    +toPayload() DevicePayload
+  }
+  class ControlManager {
+    -controllers
+    +loadRules() bool
+    +tick() void
+  }
+  class ClimateController {
+    -float setpoint
+    -Mode mode
+    -float hysteresis
+    -uint32_t minSwitchInterval
+    +evaluate() void
+    +command() void
+    +isSafe() bool
+  }
+  class DevicePayload {
+    -floatValues
+    -boolValues
+    -validFlags
+    -controlState
+    +toJSON() String
+  }
+  class I2CBus {
+    <<interface>>
+    +readRegister() bool
+    +writeRegister() bool
+  }
+
+  AbstractDeviceObject <|-- Bh1750Object
+  AbstractDeviceObject <|-- Scd40Object
+  AbstractDeviceObject <|-- Sht40Object
+  AbstractDeviceObject <|-- RelayObject
+  AbstractDeviceObject <|-- SmartActuatorObject
+  AbstractDeviceObject <|-- IrBlasterObject
+  AbstractDeviceObject <|-- VarFloatObject
+  AbstractDeviceObject <|-- VarBoolObject
+  ObjectManager "1" *-- "0..*" AbstractDeviceObject
+  ObjectRegistry ..> AbstractDeviceObject
+  ObjectManager ..> ObjectRegistry
+  ObjectManager --> DevicePayload
+  ControlManager "1" *-- "0..*" ClimateController
+  ClimateController ..> AbstractDeviceObject
+  Bh1750Object ..> I2CBus
+  Scd40Object ..> I2CBus
+  Sht40Object ..> I2CBus
