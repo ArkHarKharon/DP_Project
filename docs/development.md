@@ -210,6 +210,15 @@ DP_Project/
 `frontend/package-lock.json` **хранится в репозитории** (с 2026-11-03), поэтому сборка
 frontend воспроизводима через `npm ci`.
 
+### Удалённый репозиторий (GitHub)
+
+- Публичный репозиторий: <https://github.com/ArkHarKharon/DP_Project> (ветка по умолчанию — `main`).
+- `remote origin` = `git@github.com:ArkHarKharon/DP_Project.git` (SSH-ключ).
+- Ветка `main` отслеживает `origin/main`: изменения пушим туда — `git push`
+  (первый push в новом клоне — `git push -u origin main`).
+- Порядок: значимое изменение → коммит (ASCII-сообщение, стиль `feat(...)`/`docs(...)`/`fix(...)`)
+  → `git push`; рабочее дерево оставляем чистым.
+
 ## 6. Чеклист создания проекта
 
 Проект создан из шаблона 2026-11-10; отмеченные пункты выполнены при создании.

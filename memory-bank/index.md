@@ -40,3 +40,8 @@
 Memory Bank описывает **проект** `DP_Project`, а не шаблон. Каркас проекта — шаблон
 `DP_Template` **v1.1.0** (коммит `b5095e7`, релиз 2026-10-28); история шаблона и его
 аудиты остаются в репозитории `DP_Template` и здесь не дублируются.
+
+**Публикация:** <https://github.com/ArkHarKharon/DP_Project> (public), remote `origin`
+= `git@github.com:ArkHarKharon/DP_Project.git`, ветка `main` → `origin/main`.
+Изменения пушим на GitHub (`git push`); порядок — `docs/development.md` §5
+«Удалённый репозиторий».

@@ -4,6 +4,9 @@
 прошивки ESP32 и веб-конфигуратора; доменная логика проекта добавляется в `lib/`
 и `frontend/`, состав объектов задаётся JSON-конфигурацией.
 
+**Репозиторий:** <https://github.com/ArkHarKharon/DP_Project> (ветка `main`).
+Изменения пушим на GitHub: `git push` (remote `origin` = `git@github.com:ArkHarKharon/DP_Project.git`, SSH).
+
 ## Документация
 
 - [`docs/`](docs/README.md) — подробное описание архитектуры, API, конфигурации, сборки и расширения.
