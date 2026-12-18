@@ -48,6 +48,46 @@ npm run build
 & "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run --target uploadfs
 ```
 
+### 2.4.1. Обновление по Wi-Fi (OTA)
+
+В `platformio.ini` есть вторая среда `heltec_wifi_lora_32_V4_ota`: та же сборка,
+но `upload_protocol = espota` (ArduinoOTA, UDP 3232), `upload_port = 192.168.1.139`.
+
+> Важно: после появления второй среды `pio run` и `pio run -t upload` **без `-e`**
+> применяются ко всем средам сразу. Для USB-прошивки указывайте
+> `-e heltec_wifi_lora_32_V4`, для OTA — `-e heltec_wifi_lora_32_V4_ota`.
+
+```powershell
+# прошивка по Wi-Fi (espota), IP можно переопределить
+& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -e heltec_wifi_lora_32_V4_ota -t upload
+& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -e heltec_wifi_lora_32_V4_ota -t upload --upload-port 192.168.1.200
+```
+
+Если в устройстве задан `device.otaPassword`, в OTA-среде нужно раскомментировать
+`upload_flags = --auth=<пароль>`.
+
+Файловая система через espota не обновляется — она и прошивка льются по HTTP
+(вкладка «Обновление» веб-интерфейса или `curl.exe`):
+
+```powershell
+curl.exe -X POST -H "Content-Type: application/octet-stream" `
+  --data-binary "@bin/12-2026/17-12-2026/Device_FW_17.12.2026.21.43.bin" `
+  "http://192.168.1.139/api/system/ota?target=fw"
+curl.exe -X POST -H "Content-Type: application/octet-stream" `
+  --data-binary "@bin/12-2026/17-12-2026/Device_FS_17.12.2026.21.43.bin" `
+  "http://192.168.1.139/api/system/ota?target=fs"
+# с паролем OTA добавьте: -H "X-OTA-Token: <device.otaPassword>"
+```
+
+> `-H "Content-Type: application/octet-stream"` обязателен: без него `curl
+> --data-binary` подставляет `application/x-www-form-urlencoded`, сервер
+> разбирает образ как форму и соединение обрывается (патч библиотеки
+> `patch_asyncwebserver_plainpost`).
+
+Устройство перезагружается само; прогресс виден на OLED (`FOTA`/`SOTA` + %),
+в веб-интерфейсе и в `GET /api/system/ota`.
+
+
 ### 2.5. Монитор порта
 
 ```powershell
@@ -112,6 +152,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 - `scripts/patches/PatchForADS1X15.txt`, `scripts/patches/patch_ads1x15.py` — исправления ADS1X15
   (библиотека установлена как заготовка и в текущем коде не используется).
 - `include/PatchForLoRaMAC.txt`, `scripts/patches/patch_region_eu868.py` — регион EU868.
+- `scripts/patches/patch_asyncwebserver_plainpost.py` — предохранитель
+  `ESPAsyncWebServer`: в `_parsePlainPostChar` (разбор тела как формы,
+  `application/x-www-form-urlencoded`/`text/plain`) список параметров ограничен
+  64 записями, дальше соединение обрывается. Без патча большой бинарный POST
+  (например, образ OTA, отправленный `curl --data-binary` без `-H Content-Type`)
+  разбирается в тысячи параметров, исчерпывает кучу и роняет устройство
+  (`std::terminate` → `abort()`). JSON- и октетные тела, multipart не затрагиваются.
 
 Если патчи не применяются — удалите `.pio/libdeps` и пересоберите проект.
 

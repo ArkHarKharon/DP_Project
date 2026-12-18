@@ -6,10 +6,11 @@
 
 | Модуль | Путь | Назначение | ReadMe |
 |---|---|---|---|
-| BoardPins | `lib/BoardPins` | Алиасы пинов платы, RS485, Vext | описан здесь |
+| BoardPins | `lib/BoardPins` | Алиасы пинов платы, RS485, Vext, флаги `POWER_*` | описан здесь |
 | BatteryMonitor | `lib/BatteryMonitor` | Напряжение и заряд батареи (ADC GPIO1) | [ReadMe](../lib/BatteryMonitor/ReadMe.md) |
 | AppConfig | `lib/AppConfig` | Секции конфигурации, NVS/LittleFS | [ReadMe](../lib/AppConfig/ReadMe.md) |
 | NVSStorage | `lib/NVSStorage` | Обёртка над `Preferences` | [ReadMe](../lib/NVSStorage/ReadMe.md) |
+| OtaManager | `lib/OtaManager` | OTA: HTTP-загрузка образа (прошивка/ФС) и ArduinoOTA (espota) | [ReadMe](../lib/OtaManager/ReadMe.md) |
 | FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток (заготовка, не подключён) | [ReadMe](../lib/FlashDebug/ReadMe.md) |
 
 ## Сеть и HTTP
@@ -23,6 +24,7 @@
 
 | Модуль | Namespace | Маршруты | Документация |
 |---|---|---|---|
+| OtaAPI | `OtaAPI` | `/api/system/ota` | [api.md](api.md) §6 |
 | SystemAPI | `SystemAPI` | `/api/system/*`, `/api/config` | [api.md](api.md) |
 | ObjectsAPI | `ObjectsAPI` | `/api/nocode/*` | [api.md](api.md) |
 | TransportAPI | `TransportAPI` | `/api/transport/send` | [api.md](api.md) |
@@ -99,5 +101,5 @@ reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*
 ## Полный список каталогов `lib/`
 
 `API`, `AppConfig`, `BoardPins`, `DeepSleepManager`, `DeviceObjects`, `DevicePayload`,
-`FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `RTOSManager`,
-`Transports`, `WiFiManager`.
+`FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `OtaManager`,
+`RTOSManager`, `Transports`, `WiFiManager`.

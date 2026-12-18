@@ -31,7 +31,7 @@ private:
 
 ### `begin()`
 
-- Регистрирует API в порядке: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
+- Регистрирует API в порядке: `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - Настраивает раздачу статики из LittleFS.
 - Устанавливает fallback для SPA.
 - Запускает сервер.
@@ -45,7 +45,7 @@ private:
 
 ## Взаимодействие с другими модулями
 
-- **SystemAPI**, **ObjectsAPI**, **TransportAPI**, **TestingAPI** —
+- **OtaAPI**, **SystemAPI**, **ObjectsAPI**, **TransportAPI**, **TestingAPI** —
   регистрируют свои маршруты через `HttpServer::instance().server()`.
 - **LittleFS** — источник статических файлов.
 - **WiFiManager** — вызывает `begin()` после подключения к STA или запуска AP.
@@ -68,4 +68,4 @@ private:
 
 - `ESPAsyncWebServer`
 - `LittleFS`
-- `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`
+- `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`

@@ -29,6 +29,9 @@ struct DeviceConfig {
     String deviceName = "DP_Project";
     SendPayloadMode sendPayloadMode = SendPayloadMode::HTTP_sendPayloadMode;
     bool isOverridePayloadMode = false;   // использовать overridedPayload.json вместо живых данных
+    // Пароль OTA: HTTP требует заголовок X-OTA-Token, ArduinoOTA — --auth.
+    // Пустая строка — доступ к OTA без пароля (локальная сеть).
+    String otaPassword = "";
 
     static constexpr const char* FILE = "/config/device.json";
     static constexpr const char* NVS_KEY = "device";
@@ -39,6 +42,9 @@ struct DeviceConfig {
 struct TimeOutsConfig {
     uint32_t objectsReadTimeoutMs = 15000;   // 15 секунд
     uint32_t wiFiTxIntervalMs     = 30000;   // 30 секунд
+    // Автогашение экрана по бездействию (энергосбережение), мс; 0 — экран
+    // никогда не выключается (удобно при отладке от USB).
+    uint32_t displayOffTimeoutMs  = 30000;   // 30 секунд
 
     static constexpr const char* NVS_KEY = "timeouts";
     static constexpr const char* FILE = "/config/timeouts.json";

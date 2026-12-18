@@ -28,6 +28,7 @@
         <div class="menu-item" data-tab="objects">Объекты</div>
         <div class="menu-item" data-tab="general">Общее</div>
         <div class="menu-item" data-tab="variables">Переменные</div>
+        <div class="menu-item" data-tab="update">Обновление</div>
         <div class="menu-item" data-tab="example">Пример</div>
     </div>
 
@@ -64,6 +65,10 @@
                 <div class="form-group">
                     <label for="wiFiTxIntervalMs">Отправка по Wi-Fi (мс):</label>
                     <input type="number" id="wiFiTxIntervalMs" name="wiFiTxIntervalMs">
+                </div>
+                <div class="form-group">
+                    <label for="displayOffTimeoutMs">Отключение экрана по бездействию (мс, 0 = всегда включён):</label>
+                    <input type="number" id="displayOffTimeoutMs" name="displayOffTimeoutMs" min="0" step="1000">
                 </div>
             </form>
         </div>
@@ -181,7 +186,41 @@
                     <label for="deviceName">Имя устройства:</label>
                     <input type="text" id="deviceName" name="deviceName">
                 </div>
+                <div class="form-group">
+                    <label for="otaPassword">Пароль OTA (пусто — без пароля):</label>
+                    <input type="password" id="otaPassword" name="otaPassword" autocomplete="new-password">
+                </div>
             </form>
+        </div>
+
+        <div class="tab-content" id="update">
+            <h1>Обновление</h1>
+            <p class="hint">
+                Обновление по Wi-Fi без USB: прошивка — файл <code>Device_FW_*.bin</code>,
+                файловая система — <code>Device_FS_*.bin</code> (вкладки «Задержки»
+                и веб-интерфейс). Прошивка также обновляется через PlatformIO
+                (<code>pio run -e heltec_wifi_lora_32_V4_ota -t upload</code>).
+                После загрузки устройство перезагружается само.
+            </p>
+            <div class="form-group">
+                <label>Текущая версия (файловая система):</label>
+                <b id="otaVersion">—</b>
+            </div>
+            <div class="form-group">
+                <label for="otaFwFile">Прошивка (Device_FW_*.bin):</label>
+                <input type="file" id="otaFwFile" accept=".bin">
+                <button type="button" id="otaFwUpload" class="primary-btn">Загрузить прошивку</button>
+            </div>
+            <div class="form-group">
+                <label for="otaFsFile">Файловая система (Device_FS_*.bin):</label>
+                <input type="file" id="otaFsFile" accept=".bin">
+                <button type="button" id="otaFsUpload" class="primary-btn">Загрузить ФС</button>
+            </div>
+            <div class="form-group">
+                <label for="otaProgress">Ход загрузки:</label>
+                <progress id="otaProgress" max="100" value="0" style="width:100%"></progress>
+                <span id="otaStatus"></span>
+            </div>
         </div>
 
         <div class="tab-content" id="example">

@@ -1,5 +1,6 @@
 #include "WiFiManager.hpp"
 #include "HttpServer.hpp"
+#include "BoardPins.hpp"
 
 WiFiManager& WiFiManager::instance() {
     static WiFiManager inst;
@@ -9,7 +10,10 @@ WiFiManager& WiFiManager::instance() {
 void WiFiManager::begin() {
     const auto& cfg = AppConfig::instance().wifi;
 
-    if (!deepSleepON) { WiFi.setSleep(false); }
+    // Энергосбережение: Wi-Fi modem sleep (WIFI_PS_MIN_MODEM). Прежняя
+    // строка принудительно выключала сон — радиомодуль потреблял десятки мА
+    // постоянно. Цена включённого сна — +50…100 мс к отклику HTTP.
+    WiFi.setSleep(POWER_WIFI_MODEM_SLEEP != 0);
 
     if (cfg.ssid.isEmpty()) {
         Serial.println("[WiFi] Нет SSID → AP режим");

@@ -4,6 +4,7 @@
 #include "HttpTransport.hpp"
 #include "WiFiManager.hpp"
 #include "OledManager.hpp"
+#include "OtaManager.hpp"
 #include "AppConfig.hpp"
 #include "BoardPins.hpp"
 
@@ -190,6 +191,9 @@ void RTOSManager::oledTask(void* pvParams) {
         if (goingToSleep) { vTaskDelay(portMAX_DELAY); }
 
         if (digitalRead(BOOT_KEY) == LOW) {
+            // Кнопка будит погашенный экран и сбрасывает таймер бездействия;
+            // пока она удерживается, на экране IP/SSID или параметры AP.
+            OledManager::instance().notifyActivity();
             if (WiFi.status() == WL_CONNECTED) {
                 OledManager::instance().displayIpOnPrgButton(WiFi.localIP().toString(), WiFi.SSID());
             } else {
@@ -204,5 +208,21 @@ void RTOSManager::oledTask(void* pvParams) {
 
         OledManager::instance().updateDisplay();
         vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
+// ================================================================== //
+//  otaTask  (core 0)                                                 //
+//                                                                    //
+//  Обслуживает ArduinoOTA (espota, порт 3232): handle() опрашивает   //
+//  UDP-сокет, а на время передачи прошивки блокируется внутри — для  //
+//  отдельной задачи это нормально. Прогресс на OLED рисует oledTask  //
+//  по полям OledManager, выставляемым из колбэков ArduinoOTA.        //
+// ================================================================== //
+void RTOSManager::otaTask(void* pvParams) {
+    for (;;) {
+        if (goingToSleep) { vTaskDelay(portMAX_DELAY); }
+        OtaManager::instance().handle();
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }

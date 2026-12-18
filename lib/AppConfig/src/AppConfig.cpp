@@ -78,6 +78,7 @@ bool DeviceConfig::load() {
     deviceName = doc["deviceName"] | deviceName;
     sendPayloadMode = static_cast<SendPayloadMode>(doc["sendPayloadMode"] | static_cast<int>(sendPayloadMode));
     isOverridePayloadMode = doc["isOverridePayloadMode"] | isOverridePayloadMode;
+    otaPassword = doc["otaPassword"] | otaPassword;
     Serial.println("[AppConfig] Device: " + doc.as<String>());
     return true;
 }
@@ -87,6 +88,7 @@ bool DeviceConfig::save() const {
     doc["deviceName"] = deviceName;
     doc["sendPayloadMode"] = static_cast<int>(sendPayloadMode);
     doc["isOverridePayloadMode"] = isOverridePayloadMode;
+    doc["otaPassword"] = otaPassword;
     return AppConfig::saveJSON(NVS_KEY, FILE, doc);
 }
 
@@ -101,6 +103,7 @@ bool TimeOutsConfig::load() {
     }
     objectsReadTimeoutMs = doc["objectsReadTimeoutMs"] | objectsReadTimeoutMs;
     wiFiTxIntervalMs     = doc["wiFiTxIntervalMs"]     | wiFiTxIntervalMs;
+    displayOffTimeoutMs  = doc["displayOffTimeoutMs"]  | displayOffTimeoutMs;
     Serial.println("[AppConfig] Timeouts: " + doc.as<String>());
     return true;
 }
@@ -109,6 +112,7 @@ bool TimeOutsConfig::save() const {
     JsonDocument doc;
     doc["objectsReadTimeoutMs"] = objectsReadTimeoutMs;
     doc["wiFiTxIntervalMs"]     = wiFiTxIntervalMs;
+    doc["displayOffTimeoutMs"]  = displayOffTimeoutMs;
     return AppConfig::saveJSON(NVS_KEY, FILE, doc);
 }
 

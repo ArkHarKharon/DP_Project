@@ -45,9 +45,25 @@
 | 2026-12-01 | `POST /api/nocode/variables/refresh` | добавлено, проверено: `200 {"status":"ok"}`, `illuminance` обновился (15.00 → 30.83 lx) |
 | 2026-12-01 | Кнопка «↻ Обновить» + `upload`/`uploadfs` | FW `SUCCESS` 47.05 с; FS `SUCCESS`; версия `01.12.2026.23.38` |
 | 2026-12-01 | UI: кнопка «Обновить» у правого края | сборка `01.12.2026.23.42`; `uploadfs` — `SUCCESS` (`tmp/verify/uploadfs_right.log`) |
+| 2026-12-17 | `BatteryMonitor` v2 + энергосбережение | замер окном (медиана 16×200 мс → EMA), `timeouts.displayOffTimeoutMs`, авто-выключение OLED, Wi-Fi modem sleep, CPU 80 МГц |
+| 2026-12-17 | `pio run` | `SUCCESS`, 49.59 с, `tmp/verify/build_20261217.log` |
+| 2026-12-17 | `npm run build` | `SUCCESS`, версия `17.12.2026.21.19`, `tmp/verify/npm_build_20261217.log` |
+| 2026-12-17 | `pio run -t buildfs` | `SUCCESS`, 11.02 с, `tmp/verify/buildfs_20261217.log`; `bin/12-2026/17-12-2026/` |
+| 2026-12-17 | OTA: `OtaManager` + `OtaAPI`, `otaTask`, среда `..._ota`, вкладка «Обновление», `device.otaPassword` | реализовано; обе среды `pio run` — `SUCCESS` (60.41 с / 83.66 с; после `abortUpdate` — 28.05 / 27.38 с, `tmp/verify/build_ota2_20261217.log`) |
+| 2026-12-17 | `npm run build` (OTA) | `SUCCESS`, версия `17.12.2026.21.43` |
+| 2026-12-17 | `pio run -e heltec_wifi_lora_32_V4 -t buildfs` (OTA) | `SUCCESS`, 10.49 с, `tmp/verify/buildfs_ota2_20261217.log`; FW 1 159 536 Б, FS 3 538 944 Б |
+| 2026-12-17 | Найдено на железе: urlencoded POST роняет плату (`abort()` в `_parsePlainPostChar`) | патч `scripts/patches/patch_asyncwebserver_plainpost.py` (≤64 параметров → обрыв); пересборка обеих сред `SUCCESS` (29.05 / 22.46 с, `tmp/verify/build_patch_20261217.log`) |
+| 2026-12-17 | Прошивка по USB (COM5) | FW `SUCCESS` 40.17 с (1 159 568 Б), FS `SUCCESS` 43.47 с; старт: `[Power] CPU 80 MHz`, `[OTA] ArduinoOTA слушает UDP 3232`, `Setup OK`, heap 221 464 Б |
+| 2026-12-17 | HTTP OTA прошивки | `200 {"status":"ok","target":"fw","bytes":1159568,"reboot":true}`, 11.6 с; `app0 → app1` (`tmp/verify/serial_ota_fw2.log`) |
+| 2026-12-17 | HTTP OTA ФС | `200 {"status":"ok","target":"fs","bytes":3538944}`, `[OTA] HTTP: старт — ФС (U_SPIFFS)`; UI отдаётся (12 315 Б), `app1` (`tmp/verify/serial_ota_fs.log`) |
+| 2026-12-17 | espota `pio run -e …_ota -t upload` | `SUCCESS` 42.58 с, 100 %; `[OTA] ArduinoOTA: готово (1159552 байт)`; `app1 → app0` (`tmp/verify/serial_espota.log`) |
+| 2026-12-17 | Негатив OTA | `400` без target; `500 Wrong Magic Byte` на мусорном образе (раздел не меняется); `device.otaPassword=secret` → `401` без токена, OK с `X-OTA-Token`; сброс пароля — снова открыто |
+| 2026-12-17 | Патч plain-post на железе | бинарь без `-H Content-Type` → curl exit 56, устройство живо (`/api/system/status` 200) |
 
-Не выполнено: датчик освещённости не найден на шине (проверить питание/монтаж),
-калибровка множителя делителя батареи, smoke-тест API на устройстве.
+Не проверено на железе (2026-12-17): вкладка «Обновление» из браузера
+(XHR-прогресс), визуально экран `FOTA/SOTA` при OTA, `upload_flags = --auth=…`
+для espota; из этапа 0.3.0 — калибровка множителя батареи по мультиметру, замер
+тока до/после, авто-выключение экрана; smoke-тест API не повторялся.
 
 ## 3. Домен: состояние
 
@@ -75,7 +91,9 @@
   значения в API (7.5–35 lx); осталось проверить реакцию на перекрытие и OLED-страницу.
 - [ ] Отображение CO₂ / T / RH / lx на внешнем OLED.
 - [ ] Подключение внешнего OLED (шина/пины) проверено на железе.
-- [ ] Схема питания от батареи: заряд, контроль напряжения, замер автономности.
+- [~] Энергосбережение (2026-12-17): авто-выключение OLED по бездействию, Wi-Fi
+  modem sleep, CPU 80 МГц — реализовано, на железе не проверено; DeepSleep
+  (`DeepSleepManager`) остаётся заготовкой; схема заряда и замер автономности — нет.
 - [ ] Контракт с Android-приложением (канал, формат, частота, метки времени) — отложен.
 
 ## 4. Статус критериев готовности (`projectbrief.md` §8)

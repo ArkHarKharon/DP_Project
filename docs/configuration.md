@@ -22,7 +22,8 @@
 {
   "deviceName": "DP_Project",
   "sendPayloadMode": 0,
-  "isOverridePayloadMode": false
+  "isOverridePayloadMode": false,
+  "otaPassword": ""
 }
 ```
 
@@ -31,6 +32,11 @@
   `objectReadTask` берёт данные из `/config/overridedPayload.json` через
   `getOverridedPayload()`; при отсутствии или пустоте файла — fallback на живые
   данные. См. [data-pipeline.md](data-pipeline.md), раздел 5.
+- `otaPassword`: пароль OTA. Пусто — обновление по сети (`POST /api/system/ota`,
+  ArduinoOTA) без пароля. Задан — HTTP требует заголовок `X-OTA-Token`, а
+  ArduinoOTA — `--auth=<пароль>` (`upload_flags` в OTA-среде `platformio.ini`).
+  Поле «Пароль OTA» на вкладке «Общее»; ArduinoOTA читает пароль один раз при
+  `OtaManager::begin()` в `setup()`, поэтому после смены пароля — перезагрузка.
 
 ### wifi
 
@@ -52,9 +58,15 @@
 ```json
 {
   "objectsReadTimeoutMs": 15000,
-  "wiFiTxIntervalMs": 30000
+  "wiFiTxIntervalMs": 30000,
+  "displayOffTimeoutMs": 30000
 }
 ```
+
+- `displayOffTimeoutMs` — авто-выключение OLED по бездействию (энергосбережение),
+  мс. `0` — экран горит всегда. Будит нажатие `BOOT_KEY` (PRG). Если ключа в
+  сохранённом конфиге нет, применяется значение по умолчанию `30000`.
+  Поле редактируется во вкладке «Задержки» веб-интерфейса.
 
 ### integrations
 

@@ -47,14 +47,16 @@ function populateForms(data) {
     setValue('apSsid', wifi.apSsid);
     setValue('apPassword', wifi.apPassword);
 
-    // Общее: deviceName
+    // Общее: deviceName, otaPassword
     const device = data.device || {};
     setValue('deviceName', device.deviceName);
+    setValue('otaPassword', device.otaPassword);
 
     // Задержки
     const timeouts = data.timeouts || {};
     setValue('objectsReadTimeoutMs', timeouts.objectsReadTimeoutMs);
     setValue('wiFiTxIntervalMs', timeouts.wiFiTxIntervalMs);
+    setValue('displayOffTimeoutMs', timeouts.displayOffTimeoutMs);
 
     // Интеграции: servers[0] -> serverUrl / serverToken
     const integrations = data.integrations || {};
@@ -338,7 +340,8 @@ async function saveWifi() {
 
 async function saveGeneral() {
     const payload = {
-        deviceName: document.getElementById('deviceName')?.value ?? ''
+        deviceName: document.getElementById('deviceName')?.value ?? '',
+        otaPassword: document.getElementById('otaPassword')?.value ?? ''
     };
     const result = await saveConfig(ENDPOINTS.saveGeneral, payload);
     showStatus(result.message, !result.success);
@@ -347,7 +350,8 @@ async function saveGeneral() {
 async function saveTimeouts() {
     const payload = {
         objectsReadTimeoutMs: Number(document.getElementById('objectsReadTimeoutMs')?.value ?? 0),
-        wiFiTxIntervalMs: Number(document.getElementById('wiFiTxIntervalMs')?.value ?? 0)
+        wiFiTxIntervalMs: Number(document.getElementById('wiFiTxIntervalMs')?.value ?? 0),
+        displayOffTimeoutMs: Number(document.getElementById('displayOffTimeoutMs')?.value ?? 0)
     };
     const result = await saveConfig(ENDPOINTS.saveTimeouts, payload);
     showStatus(result.message, !result.success);
@@ -425,6 +429,118 @@ async function submitAddVariable() {
 }
 
 // ------------------------------------------------------------------
+//  OTA: обновление прошивки и файловой системы по Wi-Fi
+// ------------------------------------------------------------------
+
+// Версия из файловой системы и состояние OTA (GET /api/system/ota).
+async function loadOtaInfo() {
+    const versionEl = document.getElementById('otaVersion');
+    try {
+        const response = await fetch(ENDPOINTS.ota, { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (versionEl) versionEl.textContent = data.version || 'неизвестно';
+    } catch (e) {
+        console.error('loadOtaInfo error:', e);
+    }
+}
+
+// Отправка образа: тело запроса — сам файл (application/octet-stream),
+// прогресс — через XMLHttpRequest.upload (fetch прогресс отправки не даёт).
+// Пароль берётся из поля «Пароль OTA» на вкладке «Общее».
+function uploadOta(kind) {
+    const isFs = kind === 'fs';
+    const fileInput = document.getElementById(isFs ? 'otaFsFile' : 'otaFwFile');
+    const btn = document.getElementById(isFs ? 'otaFsUpload' : 'otaFwUpload');
+    const otherBtn = document.getElementById(isFs ? 'otaFwUpload' : 'otaFsUpload');
+    const bar = document.getElementById('otaProgress');
+    const statusEl = document.getElementById('otaStatus');
+    const file = fileInput?.files?.[0];
+
+    if (!file) {
+        showStatus(`Выберите файл ${isFs ? 'ФС (Device_FS_*.bin)' : 'прошивки (Device_FW_*.bin)'}.`, true);
+        return;
+    }
+
+    const token = document.getElementById('otaPassword')?.value ?? '';
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${ENDPOINTS.ota}?target=${isFs ? 'fs' : 'fw'}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    if (token) xhr.setRequestHeader('X-OTA-Token', token);
+
+    const setBusy = (busy, text) => {
+        if (btn) btn.disabled = busy;
+        if (otherBtn) otherBtn.disabled = busy;
+        if (statusEl) statusEl.textContent = text;
+    };
+
+    if (bar) bar.value = 0;
+    setBusy(true, 'Загрузка…');
+
+    xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pct = Math.round((e.loaded * 100) / e.total);
+        if (bar) bar.value = pct;
+        if (statusEl) {
+            statusEl.textContent =
+                `Передано ${pct}% (${Math.round(e.loaded / 1024)} из ${Math.round(e.total / 1024)} КБ)`;
+        }
+    };
+
+    xhr.onload = () => {
+        let payload = null;
+        try { payload = JSON.parse(xhr.responseText); } catch { /* тело не JSON */ }
+
+        if (xhr.status === 200) {
+            if (bar) bar.value = 100;
+            setBusy(true, 'Обновление принято, устройство перезагружается…');
+            showStatus('Обновление запущено, ожидаем перезагрузку…');
+            waitForReboot();
+            return;
+        }
+
+        const msg = payload?.msg || `Ошибка обновления. Статус: ${xhr.status}`;
+        setBusy(false, `Ошибка: ${msg}`);
+        showStatus(`Ошибка обновления: ${msg}`, true);
+    };
+
+    xhr.onerror = () => {
+        setBusy(false, 'Ошибка сети при загрузке образа.');
+        showStatus('Ошибка сети при загрузке образа.', true);
+    };
+
+    xhr.send(file);
+}
+
+// После успешной загрузки устройство перезагружается: ждём, пока
+// /api/system/status снова начнёт отвечать, и перечитываем страницу.
+async function waitForReboot() {
+    const statusEl = document.getElementById('otaStatus');
+    const started = Date.now();
+
+    // плата должна успеть уйти в перезагрузку — не ловим старую сессию
+    await new Promise(resolve => setTimeout(resolve, 3000));
+
+    while (Date.now() - started < 120000) {
+        try {
+            const response = await fetch(ENDPOINTS.status, { cache: 'no-store' });
+            if (response.ok) {
+                if (statusEl) statusEl.textContent = 'Устройство перезагрузилось, обновляем страницу…';
+                window.location.reload();
+                return;
+            }
+        } catch (e) { /* устройство ещё недоступно */ }
+        await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+
+    if (statusEl) {
+        statusEl.textContent =
+            'Устройство не ответило за 2 минуты — проверьте питание и обновите страницу вручную.';
+    }
+    showStatus('Устройство не ответило после перезагрузки.', true);
+}
+
+// ------------------------------------------------------------------
 //  Инициализация приложения
 // ------------------------------------------------------------------
 
@@ -442,6 +558,7 @@ async function initApp() {
         populateForms(data);
         await Promise.all([loadObjects(), loadVariables()]);
         syncInitialFieldVisibility();
+        loadOtaInfo();
         showStatus('Конфигурация загружена.');
     } catch (e) {
         console.error(e);
@@ -484,6 +601,8 @@ document.getElementById('addVariableForm')?.addEventListener('submit', (e) => {
 
 document.getElementById('newVarType')?.addEventListener('change', syncInitialFieldVisibility);
 document.getElementById('refreshVariablesBtn')?.addEventListener('click', refreshVariables);
+document.getElementById('otaFwUpload')?.addEventListener('click', () => uploadOta('fw'));
+document.getElementById('otaFsUpload')?.addEventListener('click', () => uploadOta('fs'));
 
 // Обработка навигации
 document.querySelectorAll('.menu-item').forEach(item => {
@@ -494,6 +613,7 @@ document.querySelectorAll('.menu-item').forEach(item => {
         const tab = document.getElementById(item.dataset.tab);
         if (tab) tab.classList.add('active');
         if (item.dataset.tab === 'variables') loadVariables();
+        if (item.dataset.tab === 'update') loadOtaInfo();
     });
 });
 

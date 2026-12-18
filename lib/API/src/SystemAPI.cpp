@@ -105,11 +105,13 @@ static bool applyConfigSection(const String& section, const String& body) {
         if (doc["deviceName"].is<const char*>()) cfg.device.deviceName = doc["deviceName"].as<String>();
         cfg.device.sendPayloadMode = static_cast<SendPayloadMode>(
             doc["sendPayloadMode"] | static_cast<int>(cfg.device.sendPayloadMode));
+        if (doc["otaPassword"].is<const char*>()) cfg.device.otaPassword = doc["otaPassword"].as<String>();
         return cfg.device.save();
     }
     if (section == "timeouts") {
         cfg.timeouts.objectsReadTimeoutMs = doc["objectsReadTimeoutMs"] | cfg.timeouts.objectsReadTimeoutMs;
         cfg.timeouts.wiFiTxIntervalMs     = doc["wiFiTxIntervalMs"]     | cfg.timeouts.wiFiTxIntervalMs;
+        cfg.timeouts.displayOffTimeoutMs  = doc["displayOffTimeoutMs"]  | cfg.timeouts.displayOffTimeoutMs;
         return cfg.timeouts.save();
     }
     return false;
@@ -148,6 +150,14 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             battery["percent"] = bat.percent();   // -1 = нет данных
             if (bat.valid()) battery["voltage"] = serialized(String(bat.voltage(), 2));
             else             battery["voltage"] = nullptr;
+            // Диагностика для калибровки множителя: медиана последнего окна
+            // и его границы, последний отсчёт и множитель из прошивки.
+            battery["rawMv"]      = bat.rawMv();
+            battery["medianMv"]   = bat.windowMv();
+            battery["minMv"]      = bat.minMv();
+            battery["maxMv"]      = bat.maxMv();
+            battery["samples"]    = bat.samples();
+            battery["multiplier"] = serialized(String(BAT_ADC_MULTIPLIER, 4));
 
             String out; serializeJson(doc, out);
             req->send(200, "application/json", out);

@@ -9,7 +9,7 @@ Frontend (Vite + Vanilla JS)
 ESP32 Firmware (Arduino + FreeRTOS)
   setup() → BoardPins → OLED → LittleFS → AppConfig → ObjectRegistry
           → ObjectManager → WiFiManager → HttpServer → RTOS tasks
-  core 0: httpTelemetryTask, netCheckTask
+  core 0: httpTelemetryTask, netCheckTask, otaTask
   core 1: objectReadTask, oledTask
   ObjectManager → DevicePayload (gSharedPayload + mutex) → HttpTransport → HTTP servers
 ```
@@ -27,11 +27,12 @@ ESP32 Firmware (Arduino + FreeRTOS)
 5. `OledManager::init()`, `displayMcuInit()`, `BatteryMonitor::begin()`.
 6. `LittleFS.begin(true)`.
 7. `AppConfig::loadAll()` — секции из NVS.
+7a. `OtaManager::begin()` — настройка ArduinoOTA (hostname, пароль, колбэки; сеть не нужна).
 8. `registerObjectTypes()` — `relay`, `var_float`, `var_bool`.
 9. `ObjectManager::loadFromLittleFS()`, `initAll()`.
 10. `WiFiManager::begin()` — STA или AP; запускает `HttpServer`.
 11. `HttpServer::begin()` — повторный вызов защищён `_started`.
-12. Создание четырёх задач через `rtosManager.addTask()`.
+12. Создание пяти задач через `rtosManager.addTask()` (включая `otaTask`).
 13. Вывод `Setup OK` и свободной кучи.
 
 `loop()` пуст.
@@ -91,7 +92,7 @@ ESP32 Firmware (Arduino + FreeRTOS)
 ## 5. HTTP-слой
 
 - `HttpServer` — единственный `AsyncWebServer` на порту 80.
-- Регистрация: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
+- Регистрация (в порядке вызова): `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
 - Статика из LittleFS, gzip при наличии `.gz`.
 - SPA fallback на `index.html`; неизвестные `/api/*` → JSON 404.
 - Долгие действия не выполняются в async-обработчике: `POST /api/system/restart`
@@ -148,6 +149,12 @@ ESP32 Firmware (Arduino + FreeRTOS)
   (`87%`) и иконку 16×9 в правом верхнем углу, при отсутствии данных — `--`.
   Имя устройства обрезается `drawFitted()` по свободной ширине; ширина блока
   батареи считается по текущему шрифту, поэтому текст не перекрывается.
+- Энергосбережение экрана (2026-12-17): без нажатий дольше
+  `timeouts.displayOffTimeoutMs` (по умолчанию 30 000 мс, `0` — никогда)
+  `updateDisplay()` гасит экран (`displayOff()`, содержимое GDDRAM сохраняется)
+  и перестаёт рисовать кадры/гонять I2C. Будит `notifyActivity()` из `oledTask`
+  по `BOOT_KEY`; ротация на погашенном экране не тикает, при пробуждении
+  сбрасывается. Замер батареи при погашенном экране продолжается.
 
 ## 10. Доменная модель микроклимата (план, не реализовано)
 
@@ -217,19 +224,83 @@ OLED на отдельной шине `Wire`, поэтому датчики и �
 - Железо (variant Meshtastic `heltec_v4`, совпадает с официальным примером Heltec):
   ADC `GPIO1`, `ADC_CTRL` = `GPIO37` (`HIGH` включает делитель), множитель
   `4.9 × 1.045 = 5.1205`, аттенюация `ADC_2_5db` (делитель высокоомный).
-  Формула: `Vbat = mean(analogReadMilliVolts(1)) / 1000 × 5.1205`.
 - `Vext` (`GPIO36`, active LOW) на V4 питает OLED и усилитель антенны LoRa;
   прошивка его не включает (пин в высокоимпедансном состоянии).
-- Замер: 16 отсчётов, не чаще `BAT_SAMPLE_INTERVAL_MS` (5 с); вызывается из
-  `oledTask` (`OledManager::updateDisplay()`), поэтому цикл UI не блокируется.
+- Замер окном (2026-12-17): `update()` вызывается из `oledTask`
+  (`OledManager::updateDisplay()`) каждые 50 мс, берёт один отсчёт раз в
+  `BAT_SAMPLE_STEP_MS` (200 мс; среднее `BAT_FAST_SAMPLES` = 4 быстрых чтений) и
+  кладёт в кольцевой буфер. Окно `BAT_WINDOW_SAMPLES` (16, ≈3.2 с) → **медиана**
+  (её не сдвигают провалы Wi-Fi TX и выбросы шума) → `Vbat = медиана/1000 ×
+  множитель` → **EMA** (`BAT_FILTER_ALPHA` 0.25) → `voltage()`. Задача UI не
+  блокируется: работа идёт по одному отсчёту за вызов.
 - Правдоподобность: `2.5 … 4.6 В`. Вне диапазона (нет батареи, неверный множитель,
-  делитель не включён) — `valid() == false`, `percent() == -1`, на OLED `--`.
-- Процент — линейная интерполяция типовой кривой Li-ion по напряжению покоя
-  (`4.20 → 100 %`, `3.90 → 65 %`, `3.70 → 25 %`, `3.30 → 0 %`); под нагрузкой и
-  при заряде значение смещается, поэтому процент оценочный.
-- Все параметры (пин ADC, множитель, пин включения, период, число отсчётов,
+  делитель не включён) — `valid() == false`, `percent() == -1`, на OLED `--`,
+  EMA сбрасывается и стартует заново с первого валидного окна.
+- Процент — линейная интерполяция OCV-кривой из 19 точек (`4.20 → 100 %`,
+  `3.90 → 64 %`, `3.80 → 50 %`, `3.70 → 33 %`, `3.60 → 15 %`, `3.30 → 0 %`);
+  под нагрузкой и при заряде значение смещается, поэтому процент оценочный.
+- Все параметры (пин ADC, множитель, пин включения, шаг/окно отсчётов, EMA, лог,
   границы) переопределяются build-флагами `BAT_*` в `platformio.ini`.
-- Значение доступно в `GET /api/system/status` (`battery.valid/percent/voltage`);
-  замер делает `oledTask`, API читает кэш и АЦП не опрашивает.
+- Диагностика в `GET /api/system/status` → `battery`: `valid`, `percent`,
+  `voltage`, `rawMv`, `medianMv`, `minMv`, `maxMv`, `samples`, `multiplier`;
+  замер делает `oledTask`, API читает кэш и АЦП не опрашивает. В Serial медиана
+  окна печатается каждые `BAT_LOG_WINDOWS` (10) окон — для калибровки множителя
+  по мультиметру.
 - Состояние заряда (USB/батарея) по напряжению не определяется — отдельного пина
   статуса в проекте нет; контроль заряда и DeepSleep остаются задачами.
+
+## 12. Энергосбережение (2026-12-17)
+
+Устройство остаётся онлайн (Wi-Fi + HTTP API), глубокий сон не используется.
+
+| Мера | Где | Управление |
+|---|---|---|
+| Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM`) | `WiFiManager::begin()` — `WiFi.setSleep(POWER_WIFI_MODEM_SLEEP != 0)` | build-флаг `POWER_WIFI_MODEM_SLEEP` (по умолчанию 1) |
+| CPU 80 МГц | `setup()` — `setCpuFrequencyMhz(POWER_CPU_FREQ_MHZ)` | build-флаг `POWER_CPU_FREQ_MHZ` (по умолчанию 80; 0 — не трогать) |
+| Авто-выключение OLED | `OledManager::updateDisplay()` → `sleepDisplay()` | `timeouts.displayOffTimeoutMs` (0 — экран всегда включён), будит `BOOT_KEY` |
+
+- Флаги `POWER_*` — `lib/BoardPins/include/BoardPins.hpp` (значения по умолчанию)
+  и `platformio.ini` (`build_flags`), там же комментарии.
+- Прежняя строка `if (!deepSleepON) WiFi.setSleep(false)` принудительно выключала
+  modem sleep и держала радио на полном токе постоянно — заменена.
+- Цена modem sleep — +50…100 мс к отклику Wi-Fi; потребление до/после на железе
+  ещё не измерялось.
+
+## 13. OTA (2026-12-17)
+
+Таблица разделов `default_16MB.csv` уже OTA-совместима (`otadata`, `app0`,
+`app1`, `spiffs`) — менять её и загрузчик не нужно.
+
+| Транспорт | Что | Где |
+|---|---|---|
+| HTTP | прошивка (`target=fw`, `U_FLASH`) и ФС (`target=fs`, `U_SPIFFS`) | `OtaAPI` (`/api/system/ota`) + `OtaManager` |
+| ArduinoOTA (espota, UDP 3232) | только прошивка | `OtaManager::handle()` из `otaTask`; среда `heltec_wifi_lora_32_V4_ota` в `platformio.ini` |
+
+- HTTP тело стримится `ESPAsyncWebServer` чанками в `onBody` → сразу
+  `Update.write()` (в куче образ не буферизуется); `onRequest` вызывает
+  `finishUpdate()` (`Update.end(true)`), отвечает `200` и планирует перезагрузку
+  (`scheduleRestart(700)` — ответ должен уйти в сокет раньше `ESP.restart()`).
+- `Update.begin` получает `total` из `Content-Length` (если его нет —
+  `UPDATE_SIZE_UNKNOWN`); `U_SPIFFS` пишет в раздел `spiffs`, поэтому
+  `littlefs.bin` (ровно размер раздела) ложится без изменений.
+- OTA-прогресс: `OledManager::setOtaProgress(percent, FOTA|SOTA)` /
+  `clearOtaProgress()`; `updateDisplay()` в этом режиме рисует только
+  `displayOTAPercent()` (ротация и авто-выключение экрана выключены).
+- Доступ: `device.otaPassword` (секция `device`, NVS). Пусто — OTA без пароля;
+  задан — HTTP требует `X-OTA-Token`, espota — `--auth` (`upload_flags`).
+  ArduinoOTA читает пароль один раз в `OtaManager::begin()` (в `setup()`).
+- Подтверждение образа: в arduino-esp32 2.0.17 `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`,
+  `initArduino()` сам вызывает `esp_ota_mark_app_valid_cancel_rollback()`
+  (дефолтная `verifyOta()` → `true`) — своего кода подтверждения не нужно,
+  авто-откат по неработоспособности не реализован.
+- Не сделано: pull-обновление по URL, подпись образа, массовое обновление.
+- Патч `scripts/patches/patch_asyncwebserver_plainpost.py`: `_parsePlainPostChar`
+  ограничен 64 параметрами формы, дальше обрыв соединения. Иначе бинарный POST с
+  `Content-Type: application/x-www-form-urlencoded` (`curl --data-binary` без
+  `-H`) разбирается в тысячи параметров и роняет плату (`std::terminate` →
+  `abort()`, проверено на железе 2026-12-17). Клиентам обязателен
+  `Content-Type: application/octet-stream`.
+- Проверено на железе: HTTP OTA FW (11.6 с, `app0 → app1`), ФС 3.54 МБ
+  (`U_SPIFFS`), espota (42.58 с, `app1 → app0`), негатив 400/500/401, сброс пароля.
+- Ловушка сборки: две среды в `platformio.ini`, поэтому `pio run` / `pio run -t upload`
+  без `-e` действуют на обе — среду указывать явно.

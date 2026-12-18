@@ -1,4 +1,5 @@
 #include "HttpServer.hpp"
+#include "OtaAPI.hpp"
 #include "SystemAPI.hpp"
 #include "ObjectsAPI.hpp"
 #include "TransportAPI.hpp"
@@ -13,6 +14,7 @@ void HttpServer::begin() {
     if (_started) return;
 
     // Регистрируем API роуты (порядок важен — более специфичные раньше)
+    OtaAPI::registerRoutes(_server);
     SystemAPI::registerRoutes(_server);
     ObjectsAPI::registerRoutes(_server);
     TransportAPI::registerRoutes(_server);

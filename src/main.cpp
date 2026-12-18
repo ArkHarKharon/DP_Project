@@ -13,6 +13,7 @@
 #include "HttpServer.hpp"
 #include "OledManager.hpp"
 #include "BatteryMonitor.hpp"
+#include "OtaManager.hpp"
 #include "RTOSManager.hpp"
 #include "ObjectManager.hpp"
 #include "ObjectRegistry.hpp"
@@ -38,6 +39,14 @@ void setup() {
     delay(500);
     Serial.begin(115200);
     Serial.println("\n\n====  DP Project  ====\n");
+
+    // ---- Энергосбережение: частота CPU --------------------------
+    // 80 МГц вместо 240: в простое заметно дешевле, а Wi-Fi, AsyncTCP и
+    // задачи проекта на 80 МГц работают. POWER_CPU_FREQ_MHZ=0 — не трогать.
+    if (POWER_CPU_FREQ_MHZ > 0 && ESP.getCpuFreqMHz() != (uint32_t)POWER_CPU_FREQ_MHZ) {
+        setCpuFrequencyMhz(POWER_CPU_FREQ_MHZ);
+        Serial.printf("[Power] CPU %u MHz\n", (unsigned)ESP.getCpuFreqMHz());
+    }
 
     // ---- Пины ---------------------------------------------------
     pinMode(BOOT_KEY, INPUT_PULLUP);
@@ -76,6 +85,11 @@ void setup() {
     // ---- Конфигурация -------------------------------------------
     AppConfig::instance().loadAll();
 
+    // ---- OTA -----------------------------------------------------
+    // Настройка ArduinoOTA (hostname, пароль, колбэки). Сеть не нужна:
+    // espota поднимется в otaTask при первом подключении к Wi-Fi.
+    OtaManager::instance().begin();
+
     // ---- Объекты ------------------------------------------------
     registerObjectTypes();
     ObjectManager::instance().loadFromLittleFS();
@@ -92,6 +106,7 @@ void setup() {
     rtosManager.addTask("oledTask", RTOSManager::oledTask, 4096, nullptr, 1, 1);
     rtosManager.addTask("httpTelemetryTask", RTOSManager::httpTelemetryTask, 4096, nullptr, 2, 0);
     rtosManager.addTask("netCheckTask", RTOSManager::netCheckTask, 4096, nullptr, 0, 0);
+    rtosManager.addTask("otaTask", RTOSManager::otaTask, 6144, nullptr, 1, 0);
 
     Serial.println("\n====  Setup OK  ====\n");
     Serial.printf("Free heap: %u bytes\n", ESP.getFreeHeap());

@@ -29,6 +29,7 @@
 | `oledTask` | 1 | 1 | 4096 | Обновляет OLED; по `BOOT_KEY` показывает IP/AP. |
 | `httpTelemetryTask` | 0 | 2 | 4096 | Отправляет телеметрию по HTTP по триггеру или интервалу. |
 | `netCheckTask` | 0 | 0 | 4096 | Проверяет Wi-Fi и переподключается каждые 30 с. |
+| `otaTask` | 0 | 1 | 6144 | Обслуживает ArduinoOTA (espota): `OtaManager::handle()` каждые 20 мс. |
 
 Параметры создания задаются в `src/main.cpp`.
 
@@ -59,6 +60,17 @@
 
 - При удержании `BOOT_KEY` показывает IP/SSID или параметры AP, пауза 200 мс.
 - В остальное время вызывает `updateDisplay()` каждые 50 мс.
+
+### `otaTask`
+
+- Каждые 20 мс вызывает `OtaManager::handle()`: при первом `WL_CONNECTED`
+  поднимает ArduinoOTA (espota, UDP 3232), далее опрашивает `ArduinoOTA.handle()`.
+- На время передачи прошивки `handle()` блокируется внутри `_runUpdate()` —
+  для отдельной задачи это нормально; прогресс на OLED рисует `oledTask`
+  по полям `OledManager`, которые выставляют колбэки ArduinoOTA.
+- HTTP-OTA (прошивка/ФС через `POST /api/system/ota`) идёт через async-сервер
+  и этой задачи не касается.
+- Стек 6144 байт (ArduinoOTA + Update), core 0.
 Сквозное описание потока данных и ограничений — в
 [docs/data-pipeline.md](../../docs/data-pipeline.md).
 

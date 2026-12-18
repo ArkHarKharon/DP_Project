@@ -64,10 +64,27 @@ void OledManager::displaySending() {
 }
 
 void OledManager::displayOTAPercent(uint8_t percent, OTA_TYPE otaType) {
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
     display.clear();
     display.drawString(0, 0, otaType == FOTA ? "FOTA" : "SOTA");
     display.drawString(0, 20, String(percent) + "%");
     display.display();
+}
+
+// ================================================================== //
+//  Прогресс OTA: пока активен, updateDisplay() рисует только его.    //
+//  Вызывается из OtaManager (другая задача) — меняются только поля,   //
+//  вывод на экран делает oledTask в updateDisplay().                  //
+// ================================================================== //
+void OledManager::setOtaProgress(uint8_t percent, OTA_TYPE otaType) {
+    _otaPercent = (percent > 100) ? 100 : percent;
+    _otaType    = otaType;
+    _otaActive  = true;
+}
+
+void OledManager::clearOtaProgress() {
+    _otaActive = false;
 }
 
 void OledManager::displayIpOnPrgButton(String ip, String host) {
@@ -83,6 +100,36 @@ void OledManager::displayWiFiAPOnPrgButton(String ssidAP, String passwordAP, Str
     display.drawString(0, 12, "Pass: " + passwordAP);
     display.drawString(0, 24, "IP: " + ip);
     display.display();
+}
+
+// ================================================================== //
+//  Энергосбережение экрана: авто-выключение по бездействию            //
+//                                                                    //
+//  Погашенный экран — это не только снятое свечение OLED, но и        //
+//  остановленный поток кадров (display.display() каждые 50 мс = ~20    //
+//  I2C-транзакций по 1 КБ в секунду). Содержимое GDDRAM при переходе  //
+//  в SSD1306 sleep сохраняется, поэтому после displayOn() кадр         //
+//  перерисовывается ближайшим updateDisplay() без спецподготовки.     //
+// ================================================================== //
+void OledManager::notifyActivity() {
+    _lastActivityMs = millis();
+    wakeDisplay();
+}
+
+void OledManager::sleepDisplay() {
+    if (_asleep) return;
+    _asleep = true;
+    display.displayOff();
+    Serial.println("[OledManager] экран выключен (бездействие)");
+}
+
+void OledManager::wakeDisplay() {
+    if (!_asleep) return;
+    _asleep = false;
+    display.displayOn();
+    _lastActivityMs   = millis();
+    _lastPageChangeMs = millis();   // ротация начинается заново, без прыжка страницы
+    Serial.println("[OledManager] экран включён");
 }
 
 // ================================================================== //
@@ -313,18 +360,40 @@ void OledManager::renderVariablePage(const OledPageItem& item) {
 //  Значения обновляются каждый кадр, страница меняется по таймеру.    //
 // ================================================================== //
 void OledManager::updateDisplay() {
-    // 0. Напряжение батареи (внутри — троттлинг BAT_SAMPLE_INTERVAL_MS)
+    // 0. Напряжение батареи: окно замера живёт и при погашенном экране
+    //    (внутри — шаг BAT_SAMPLE_STEP_MS).
     BatteryMonitor::instance().update();
+
+    // 0.05 Идёт OTA: экран занят прогрессом (FOTA/SOTA + %). Ротация и
+    //      авто-выключение на это время отключены; спящий экран будим.
+    if (_otaActive) {
+        if (_asleep) wakeDisplay();
+        displayOTAPercent(_otaPercent, _otaType);
+        return;
+    }
+
+    // 0.1 Авто-выключение экрана по бездействию. Первый кадр запускает
+    //     и отсчёт бездействия, и таймер ротации.
+    const unsigned long now = millis();
+    if (!_rotationTimerStarted) {
+        _lastActivityMs       = now;
+        _lastPageChangeMs     = now;
+        _rotationTimerStarted = true;
+    } else {
+        const uint32_t timeoutMs = AppConfig::instance().timeouts.displayOffTimeoutMs;
+        if (timeoutMs > 0 && !_asleep && (now - _lastActivityMs) >= timeoutMs) {
+            sleepDisplay();
+        }
+    }
+
+    // Экран погашен: кадры не рисуем и не отправляем по I2C.
+    if (_asleep) return;
 
     // 1. Актуализируем кэш метаданных при изменении состава объектов
     rebuildPages();
 
     // 2. Таймер ротации
-    const unsigned long now = millis();
-    if (!_rotationTimerStarted) {
-        _lastPageChangeMs    = now;
-        _rotationTimerStarted = true;
-    } else if (now - _lastPageChangeMs >= PAGE_ROTATE_MS) {
+    if (now - _lastPageChangeMs >= PAGE_ROTATE_MS) {
         _lastPageChangeMs = now;
         _currentPage = (_currentPage + 1) % pageCount();
     }

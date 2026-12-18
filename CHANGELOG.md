@@ -4,6 +4,137 @@
 Проект создан из шаблона `DP_Template` **v1.1.0** (2026-10-28); история шаблона
 ведётся в его собственном репозитории и здесь не дублируется.
 
+## [0.4.0] — 2026-12-17
+
+### Добавлено
+- `OtaManager` (`lib/OtaManager`): обновление прошивки и файловой системы по сети.
+  HTTP-канал (`beginUpdate` → `feed` → `finishUpdate`) и ArduinoOTA (espota,
+  UDP 3232, `handle()` из новой задачи `otaTask`).
+- `OtaAPI` (`lib/API`): `GET /api/system/ota` — состояние, прогресс, версия из
+  `/config/version.json`, `runningPartition`/`nextPartition`, `authRequired`;
+  `POST /api/system/ota?target=fw|fs` — тело запроса (сам файл,
+  `application/octet-stream`) стримится чанками `onBody` прямо в `Update.write`
+  без буферизации в куче. `target=fw` → `U_FLASH` (следующий OTA-раздел),
+  `target=fs` → `U_SPIFFS` (раздел `spiffs`).
+- Перезагрузка после успешной загрузки — одноразовая задача `otaRestart` (≈0.7 с),
+  чтобы ответ `200` успел уйти в сокет.
+- `device.otaPassword` (секция `device`, NVS, поле «Пароль OTA» на вкладке
+  «Общее»): пусто — без пароля; задан — HTTP требует `X-OTA-Token`, ArduinoOTA —
+  `--auth`.
+- `OledManager::setOtaProgress()` / `clearOtaProgress()`: на время OTA экран
+  показывает только `FOTA`/`SOTA` + процент (`displayOTAPercent`), ротация и
+  авто-выключение отключены.
+- Среда `[env:heltec_wifi_lora_32_V4_ota]` в `platformio.ini`: та же сборка,
+  `upload_protocol = espota`, `upload_port = 192.168.1.139`.
+- Frontend: вкладка «Обновление» — текущая версия, загрузка `Device_FW_*.bin` и
+  `Device_FS_*.bin` с прогрессом (XHR), ожидание перезагрузки и перечитывание
+  страницы; поле «Пароль OTA» на вкладке «Общее». Версия сборки `17.12.2026.21.43`.
+- Патч `scripts/patches/patch_asyncwebserver_plainpost.py`: предохранитель разбора
+  тела как формы в `ESPAsyncWebServer` (не более 64 параметров, затем обрыв
+  соединения). Найдено на железе: `curl --data-binary` без
+  `-H "Content-Type: application/octet-stream"` шлёт
+  `application/x-www-form-urlencoded`, сервер разбирал 1.2 МБ образа в тысячи
+  параметров (`_parsePlainPostChar` → `operator new`), куча кончалась и плата
+  падала с `abort()`.
+
+### Изменено
+- `AppConfig::DeviceConfig` — новое поле `otaPassword` (load/save, `POST
+  /api/config?section=device`).
+- `HttpServer::begin()` — регистрация `OtaAPI` (первым).
+- `RTOSManager` — задача `otaTask` (`RTOSManager::otaTask`, core 0, стек 6144,
+  шаг 20 мс), запускается из `setup()`.
+- `src/main.cpp` — `OtaManager::begin()` после `AppConfig::loadAll()`.
+- **Внимание:** `pio run` / `pio run -t upload` без `-e` теперь действуют на обе
+  среды (`heltec_wifi_lora_32_V4` и `..._ota`); среду указывайте явно.
+- Документация: `docs/api.md` (§6 OtaAPI), `docs/architecture.md` (§12 OTA,
+  задача `otaTask`), `docs/development.md` (§2.4.1), `docs/configuration.md`,
+  `docs/troubleshooting.md` (§6), `docs/modules.md`, `README.md`,
+  `lib/OtaManager/ReadMe.md`, `lib/OledManager/ReadMe.md`, `lib/RTOSManager/ReadMe.md`.
+
+### Проверено
+- `pio run` (первая сборка, обе среды) — `SUCCESS`: `heltec_wifi_lora_32_V4`
+  60.41 с, `heltec_wifi_lora_32_V4_ota` 83.66 с (`tmp/verify/build_ota_20261217.log`).
+- `pio run` после правки `abortUpdate` (обрыв загрузки) — `SUCCESS`: 28.05 с /
+  27.38 с (`tmp/verify/build_ota2_20261217.log`).
+- `npm run build` — версия `17.12.2026.21.43`.
+- `pio run -e heltec_wifi_lora_32_V4 -t buildfs` — `SUCCESS` 9.51 с
+  (`tmp/verify/buildfs_ota_20261217.log`), повторно после правки — 10.49 с
+  (`tmp/verify/buildfs_ota2_20261217.log`).
+- Прошивка 1 159 536 байт (было 1 108 272; +51 КБ — ArduinoOTA, Update, OtaManager),
+  ФС 3 538 944 байт, раздел `app` — 6.25 МБ.
+
+### Проверено на железе (2026-12-17, COM5, `192.168.1.139`)
+- USB: `upload` — `SUCCESS` 40.17 с (FW 1 159 568 Б), `uploadfs` — `SUCCESS` 43.47 с.
+- Старт: `[Power] CPU 80 MHz`, `[OTA] ArduinoOTA слушает UDP 3232 (192.168.1.139)`,
+  `Setup OK`, free heap 221 464 Б; `GET /api/system/status` — `cpuFreqMHz 80`,
+  батарея `3.61 В / 17 %` (`medianMv 707`, окно `706..708`, `samples 16`).
+- HTTP OTA прошивки: `200 {"status":"ok","target":"fw","bytes":1159568,"reboot":true}`
+  за 11.6 с; Serial: `[OTA] HTTP: старт — прошивка (U_FLASH)…` → `запись завершена`
+  → `перезагрузка`; раздел `app0 → app1`, версия та же.
+- HTTP OTA ФС (3 538 944 Б): `200 {"status":"ok","target":"fs",…}`; Serial:
+  `[OTA] HTTP: старт — ФС (U_SPIFFS)` → `запись завершена` → перезагрузка; UI
+  отдаётся (`index.html` 12 315 Б, вкладка «Обновление» на месте).
+- espota: `pio run -e heltec_wifi_lora_32_V4_ota -t upload` — `SUCCESS` 42.58 с,
+  100 %; Serial: `[OTA] ArduinoOTA: старт приёма прошивки` → `готово (1159552 байт)`
+  → перезагрузка; раздел `app1 → app0`.
+- Негативные: без `target` → `400 query param target=fw|fs required`; мусорный
+  образ (`version.json`) в `target=fw` → `500 Wrong Magic Byte`, раздел не
+  меняется; `device.otaPassword=secret` → `authRequired:true`, без токена
+  `401 bad X-OTA-Token`, с `X-OTA-Token` авторизация пройдена; после сброса
+  пароля OTA снова открыта.
+- Патч plain-post: тот же запрос без `-H Content-Type` теперь обрывается
+  (curl exit 56), устройство отвечает `200` на `/api/system/status`
+  (до патча — `abort()` → перезагрузка).
+
+### Не проверено на железе
+- Вкладка «Обновление» из браузера (проверены API и отдача UI, XHR-прогресс — нет).
+- Визуально экран `FOTA/SOTA` (поля прогресса выставляются, экран не снимали).
+- `upload_flags = --auth=…` для espota при заданном `device.otaPassword`.
+
+## [0.3.0] — 2026-12-17
+
+### Добавлено
+- `BatteryMonitor` v2: замер **окном** — один отсчёт раз в `BAT_SAMPLE_STEP_MS`
+  (200 мс, 4 быстрых чтения `analogReadMilliVolts`), окно из `BAT_WINDOW_SAMPLES`
+  (16, ≈3.2 с) → **медиана** окна (не сдвигается провалами Wi-Fi TX и выбросами
+  шума) → **EMA** (`BAT_FILTER_ALPHA=0.25`). Окно набирается по одному отсчёту за
+  вызов `update()`, задача UI не блокируется.
+- Уточнённая OCV-кривая `voltageToPercent()`: 19 точек от 4.20 В (100 %) до
+  3.30 В (0 %) вместо 9.
+- Диагностика батареи в `GET /api/system/status` → `battery`: `rawMv`, `medianMv`,
+  `minMv`, `maxMv`, `samples`, `multiplier` (плюс прежние `valid`/`percent`/`voltage`) —
+  для калибровки множителя делителя по мультиметру.
+- Периодический лог медианы окна в Serial (`BAT_LOG_WINDOWS=10`, ≈ раз в 32 с).
+- `TimeOutsConfig::displayOffTimeoutMs` (NVS, по умолчанию `30000` мс; `0` — экран
+  не выключается) + поле «Отключение экрана по бездействию» на вкладке «Задержки».
+- `OledManager::notifyActivity()` / `sleepDisplay()` / `wakeDisplay()` /
+  `isDisplayAsleep()`: экран гаснет по бездействию (SSD1306 `DISPLAYOFF`,
+  содержимое GDDRAM сохраняется), кадры в этот момент не рисуются и не уходят по
+  I2C; будит нажатие `BOOT_KEY` (PRG). Замер батареи при погашенном экране идёт.
+- Флаги энергосбережения `POWER_WIFI_MODEM_SLEEP` (по умолчанию `1`) и
+  `POWER_CPU_FREQ_MHZ` (по умолчанию `80`) в `BoardPins.hpp` и `platformio.ini`.
+
+### Изменено
+- `WiFiManager::begin()`: `WiFi.setSleep(true)` (WIFI_PS_MIN_MODEM) вместо
+  принудительного `WiFi.setSleep(false)` — минус десятки мА среднего тока,
+  цена — +50…100 мс к отклику HTTP. Отключается `-D POWER_WIFI_MODEM_SLEEP=0`.
+- `setup()`: `setCpuFrequencyMhz(80)` вместо 240 МГц (`-D POWER_CPU_FREQ_MHZ=240`
+  возвращает 240, `0` — не трогать).
+- `RTOSManager::oledTask`: нажатие `BOOT_KEY` вызывает `OledManager::notifyActivity()`.
+- Frontend пересобран: версия `17.12.2026.21.19`.
+
+### Проверено
+- `pio run` — `SUCCESS`, 49.59 с (`tmp/verify/build_20261217.log`).
+- `npm run build` — `SUCCESS` (`tmp/verify/npm_build_20261217.log`).
+- `pio run -t buildfs` — `SUCCESS`, 11.02 с (`tmp/verify/buildfs_20261217.log`);
+  артефакты `bin/12-2026/17-12-2026/Device_FW_17.12.2026.21.19.bin` и
+  `Device_FS_17.12.2026.21.19.bin`.
+
+### Не проверено на железе
+- Плата не была подключена (COM-портов нет): прошивка, поведение экрана
+  (авто-выключение/пробуждение), реальные значения и калибровка множителя,
+  замер потребления до/после — за следующими шагами.
+
 ## [0.2.0] — 2026-11-30
 
 ### Добавлено

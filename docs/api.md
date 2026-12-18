@@ -4,7 +4,9 @@
 
 - Базовый URL: `http://<device-ip>/` (в режиме AP — `http://192.168.4.1/`).
 - Формат обмена: JSON (`Content-Type: application/json`).
-- API регистрируется в `HttpServer::begin()` модулями `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
+- API регистрируется в `HttpServer::begin()` модулями `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
+- Исключение по формату — загрузка образа OTA: тело `POST /api/system/ota` это сам файл
+  (`application/octet-stream`), а не JSON.
 - Неизвестный маршрут `/api/*` возвращает `404 {"status":"error","msg":"api route not found"}`.
 
 ---
@@ -53,7 +55,12 @@
 - `battery` — оценка заряда (`BatteryMonitor`): `valid` — измерение правдоподобно
   (`2.5…4.6 В`), `percent` — `0..100` (`-1` = нет данных), `voltage` — В строкой
   с двумя знаками (`null`, если данных нет). Опрос АЦП выполняет `oledTask`
-  (раз в 5 с), API читает готовое значение.
+  (окно 16 отсчётов по 200 мс → медиана → EMA), API читает готовое значение.
+- Диагностика для калибровки множителя в том же блоке: `rawMv` (последний
+  отсчёт, мВ), `medianMv` (медиана последнего окна), `minMv`/`maxMv` (границы
+  окна), `samples` (сколько отсчётов в окне), `multiplier` (множитель делителя
+  из прошивки). Сравните `voltage` с мультиметром на клеммах батареи: если
+  расходится — поправьте `-D BAT_ADC_MULTIPLIER`.
 
 ### GET /api/system/files
 
@@ -369,19 +376,99 @@
 
 ---
 
-## 6. Формат ошибок
+## 6. OtaAPI
+
+Обновление прошивки и файловой системы по Wi-Fi (логика — `lib/OtaManager`).
+Отдельного включения не требует: маршруты активны, когда поднят HTTP-сервер
+(STA или AP).
+
+| Метод | Маршрут | Назначение |
+|---|---|---|
+| GET | `/api/system/ota` | Состояние OTA, прогресс, версия, активный раздел |
+| POST | `/api/system/ota?target=fw\|fs` | Загрузка образа (тело — файл целиком) |
+
+### GET /api/system/ota
+
+```json
+{
+  "state": "idle",
+  "target": "none",
+  "percent": 0,
+  "bytes": 0,
+  "total": 0,
+  "error": "",
+  "authRequired": false,
+  "version": "17.12.2026.21.43",
+  "runningPartition": "app0",
+  "nextPartition": "app1"
+}
+```
+
+- `state` — `idle` (простоя) | `receiving` (приём) | `done` (образ принят, идёт
+  перезагрузка) | `error`; `target` — `none` | `fw` | `fs`; `percent/bytes/total` —
+  прогресс; `error` — текст последней ошибки; `authRequired` — задан ли
+  `device.otaPassword`; `version` — содержимое `/config/version.json` (из ФС);
+  `runningPartition`/`nextPartition` — какой раздел выполняется и куда ляжет образ.
+
+### POST /api/system/ota?target=fw|fs
+
+- `target=fw` (синонимы `firmware`, `app`) — образ прошивки `Device_FW_*.bin`
+  (он же `firmware.bin`), пишется в следующий OTA-раздел (`U_FLASH`);
+  `target=fs` (синонимы `littlefs`, `spiffs`) — образ файловой системы
+  `Device_FS_*.bin` (`littlefs.bin`), пишется в раздел `spiffs` (`U_SPIFFS`).
+- Тело запроса — **сам файл**, `Content-Type: application/octet-stream`
+  (не JSON и не multipart). Обязателен `Content-Length`: по нему считается
+  прогресс и проверяется, влезет ли образ в раздел.
+  Заголовок `Content-Type` важен: `curl --data-binary` без `-H` подставляет
+  `application/x-www-form-urlencoded`, и `ESPAsyncWebServer` разбирает тело как
+  форму (`_parsePlainPostChar`) вместо потоковой отдачи в `onBody`. Патч
+  библиотеки (`scripts/patches/patch_asyncwebserver_plainpost.py`) обрывает
+  соединение после 64 параметров формы, поэтому устройство не падает от такого
+  запроса, но и образ не примет — отвечайте за заголовок.
+- Авторизация: если в конфиге задан `device.otaPassword`, нужен заголовок
+  `X-OTA-Token: <пароль>`; при пустом пароле доступ открыт.
+- Тело обрабатывается потоково: чанки сразу уходят в `Update.write()`, в куче
+  образ не буферизуется (прошивка ≈ 1.1 МБ, ФС ≈ 3.5 МБ).
+- Успех: `200 {"status":"ok","target":"fw","bytes":1108272,"reboot":true}`,
+  затем устройство перезагружается примерно через 0.7 с.
+- Ошибки: `400` — нет `target` / пустое тело; `401` — неверный `X-OTA-Token`;
+  `409` — уже идёт другой приём; `500` — ошибка `Update` (не хватает места,
+  битый образ, обрыв). Формат — `{"status":"error","msg":"…"}`.
+
+Примеры:
+
+```powershell
+# прошивка
+curl.exe -X POST -H "Content-Type: application/octet-stream" `
+  --data-binary "@bin/12-2026/17-12-2026/Device_FW_17.12.2026.21.43.bin" `
+  "http://192.168.1.139/api/system/ota?target=fw"
+
+# файловая система
+curl.exe -X POST -H "Content-Type: application/octet-stream" `
+  --data-binary "@bin/12-2026/17-12-2026/Device_FS_17.12.2026.21.43.bin" `
+  "http://192.168.1.139/api/system/ota?target=fs"
+
+# с паролем OTA
+curl.exe -X POST -H "Content-Type: application/octet-stream" -H "X-OTA-Token: secret" `
+  --data-binary "@firmware.bin" "http://192.168.1.139/api/system/ota?target=fw"
+```
+
+---
+
+## 7. Формат ошибок
 
 ```json
 { "status": "error", "msg": "краткое описание" }
 ```
 
-Коды: `400` — неверный запрос/JSON, `403` — объект выключен или не принимает запись,
-`404` — не найдено, `409` — конфликт состояния (включённое реле, дубликат объекта),
-`500` — внутренняя ошибка, `503` — транспорт недоступен.
+Коды: `400` — неверный запрос/JSON, `401` — неверный токен OTA, `403` — объект
+выключен или не принимает запись, `404` — не найдено, `409` — конфликт состояния
+(включённое реле, дубликат объекта, идущая загрузка OTA), `500` — внутренняя
+ошибка, `503` — транспорт недоступен.
 
 ---
 
-## 7. Ограничения текущей реализации
+## 8. Ограничения текущей реализации
 
 - Добавление объекта выполняется через `POST /api/nocode/objects/add` (один объект)
   или `POST /api/nocode/objects/replace` (полная замена набора).

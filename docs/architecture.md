@@ -25,18 +25,20 @@
 | Шаг | Действие |
 |---|---|
 | 1 | `delay(500)`, `Serial.begin(115200)` |
-| 2 | Настройка `BOOT_KEY` (вход, подтяжка) и `LED_BUILTIN` (выход) |
-| 3 | Создание `gPayloadMutex`, `gWifiSendTrigger` и `gObjectReadTrigger` |
-| 4 | `Wire1.begin(WIRE1_SDA, WIRE1_SCL)` — шина датчиков |
-| 5 | `OledManager::init()` + `displayMcuInit()`, `BatteryMonitor::begin()` |
-| 6 | `LittleFS.begin(true)` — монтирование файловой системы |
-| 7 | `AppConfig::loadAll()` — загрузка секций из NVS |
-| 8 | `registerObjectTypes()` — `relay`, `var_float`, `var_bool`, `bh1750` |
-| 9 | `ObjectManager::loadFromLittleFS()` + `initAll()` |
-| 10 | `WiFiManager::begin()` — STA или AP |
-| 11 | `HttpServer::begin()` — маршруты и запуск |
-| 12 | `rtosManager.addTask(...)` — четыре задачи |
-| 13 | Вывод `Setup OK` и свободной кучи |
+| 2 | `setCpuFrequencyMhz(POWER_CPU_FREQ_MHZ)` — 80 МГц (энергосбережение) |
+| 3 | Настройка `BOOT_KEY` (вход, подтяжка) и `LED_BUILTIN` (выход) |
+| 4 | Создание `gPayloadMutex`, `gWifiSendTrigger` и `gObjectReadTrigger` |
+| 5 | `Wire1.begin(WIRE1_SDA, WIRE1_SCL)` — шина датчиков |
+| 6 | `OledManager::init()` + `displayMcuInit()`, `BatteryMonitor::begin()` |
+| 7 | `LittleFS.begin(true)` — монтирование файловой системы |
+| 8 | `AppConfig::loadAll()` — загрузка секций из NVS |
+| 9 | `OtaManager::begin()` — настройка ArduinoOTA (hostname, пароль, колбэки) |
+| 10 | `registerObjectTypes()` — `relay`, `var_float`, `var_bool`, `bh1750` |
+| 11 | `ObjectManager::loadFromLittleFS()` + `initAll()` |
+| 12 | `WiFiManager::begin()` — STA или AP (с Wi-Fi modem sleep) |
+| 13 | `HttpServer::begin()` — маршруты и запуск (включая `OtaAPI`) |
+| 14 | `rtosManager.addTask(...)` — пять задач, включая `otaTask` |
+| 15 | Вывод `Setup OK` и свободной кучи |
 
 `loop()` пуст: вся работа выполняется в задачах FreeRTOS.
 
@@ -46,7 +48,8 @@
 |---|---|
 | Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` (заготовка, не подключён) |
 | Сеть | `WiFiManager`, `HttpServer` |
-| API | `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
+| API | `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
+| OTA | `OtaManager` (HTTP-загрузка образа и ArduinoOTA/espota) |
 | Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`, `Bh1750Object`), `ObjectManager` |
 | Телеметрия | `DevicePayload`, `Transports` (`ITransport`, `HttpTransport`) |
 | Задачи и интерфейс | `RTOSManager`, `OledManager`, `DeepSleepManager` (заготовка, не подключён в `src/main.cpp`) |
@@ -58,9 +61,10 @@
 | Задача | Ядро | Приоритет | Стек | Поведение |
 |---|---|---|---|---|
 | `objectReadTask` | 1 | 2 | 4096 | Собирает значения объектов в `gSharedPayload`; при изменении числа объектов делает полный снимок, иначе — быстрое обновление. Watchdog: перезагрузка при свободной куче < 20 000 байт. |
-| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; ротация страниц: системный статус и по одной переменной `ObjectManager` каждые 5 с; при удержании `BOOT_KEY` показывает IP/SSID или параметры AP. |
+| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; ротация страниц: системный статус и по одной переменной `ObjectManager` каждые 5 с; при удержании `BOOT_KEY` показывает IP/SSID или параметры AP и будит экран; по бездействию дольше `timeouts.displayOffTimeoutMs` экран гаснет и кадры не рисуются. |
 | `httpTelemetryTask` | 0 | 2 | 4096 | Ждёт `gWifiSendTrigger` с таймаутом `wiFiTxIntervalMs` или выдерживает интервал; отправляет непустой снимок через `HttpTransport`. |
 | `netCheckTask` | 0 | 0 | 4096 | Каждые 30 с вызывает `WiFiManager::checkAndReconnect()`. |
+| `otaTask` | 0 | 1 | 6144 | Каждые 20 мс `OtaManager::handle()`: при первом `WL_CONNECTED` поднимает ArduinoOTA (espota, UDP 3232), далее `handle()`; на время передачи прошивки блокируется внутри `_runUpdate()`. HTTP-OTA идёт через async-сервер и этой задачи не касается. |
 
 ## 5. Поток данных
 
@@ -146,3 +150,60 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 - Код LoRa/LoRaWAN не реализован: build-флаги региона EU868 заданы, но радио
   (`SX1262`, `RadioLib`) в проекте не используется.
 - Сборка привязана к плате `heltec_wifi_lora_32_V4` и региону EU868.
+
+## 11. Энергосбережение
+
+Устройство остаётся постоянно онлайн (Wi-Fi + HTTP API), поэтому глубокий сон
+(`DeepSleepManager`, заготовка) не используется. Потребление снижают три меры,
+включённые по умолчанию:
+
+| Мера | Где | Управление |
+|---|---|---|
+| Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM`) | `WiFiManager::begin()` — `WiFi.setSleep(true)` | build-флаг `POWER_WIFI_MODEM_SLEEP=0` отключает |
+| CPU 80 МГц вместо 240 | `setup()` — `setCpuFrequencyMhz()` | build-флаг `POWER_CPU_FREQ_MHZ=240` возвращает 240 (0 — не трогать) |
+| Авто-выключение OLED по бездействию | `OledManager::updateDisplay()` → `sleepDisplay()` | конфиг `timeouts.displayOffTimeoutMs` (0 — экран горит всегда), будит `BOOT_KEY` |
+
+- Флаги `POWER_*` определены в `lib/BoardPins/include/BoardPins.hpp` (значения по
+  умолчанию) и продублированы в `platformio.ini` (`build_flags`).
+- Цена modem sleep — задержка отклика Wi-Fi +50…100 мс (для опроса датчиков и
+  веб-интерфейса некритично). `WiFi.setSleep(false)` (прежнее поведение)
+  возвращает максимальную отзывчивость и максимальный ток.
+- Экран в погашенном состоянии не потребляет ни свечения, ни I²C-кадров; замер
+  батареи при этом продолжается.
+
+## 12. OTA (обновление по сети)
+
+Прошивка и файловая система обновляются без USB. Таблица разделов уже
+OTA-совместима — `default_16MB.csv`: `otadata` (0xe000), `app0` (0x10000, 6.25 МБ),
+`app1` (0x650000, 6.25 МБ), `spiffs` (0xc90000, 3.56 МБ; туда пишется
+`littlefs.bin`). Менять таблицу и перепрошивать загрузчик не нужно.
+
+| Транспорт | Что обновляет | Как запустить |
+|---|---|---|
+| HTTP (`OtaAPI` + `OtaManager`) | прошивка (`target=fw`) и ФС (`target=fs`) | вкладка «Обновление» в веб-интерфейсе или `POST /api/system/ota?target=fw\|fs` (см. `api.md` §6) |
+| ArduinoOTA (espota, UDP 3232) | только прошивка | `pio run -e heltec_wifi_lora_32_V4_ota -t upload` (среда в `platformio.ini`) |
+
+- **Потоковая запись.** Тело HTTP-запроса приходит чанками в `onBody`
+  (`ESPAsyncWebServer`), и каждый чанк сразу уходит в `Update.write()` — в куче
+  образ не буферизуется (прошивка ≈ 1.1 МБ, ФС ≈ 3.5 МБ).
+  `target=fw` → `Update.begin(size, U_FLASH)` (следующий OTA-раздел),
+  `target=fs` → `Update.begin(size, U_SPIFFS)` (раздел `spiffs`).
+- **Прогресс.** `OtaManager` выставляет `OledManager::setOtaProgress()`; пока
+  прогресс активен, `updateDisplay()` рисует только кадр `FOTA/SOTA` + процент
+  (`displayOTAPercent`), ротация и авто-выключение экрана отключены. В Serial —
+  `[OTA] HTTP: старт …`, `[OTA] запись завершена …`, `[OTA] ошибка …`.
+- **Перезагрузка.** После успеха ответ `200` уходит в сокет, затем одноразовая
+  задача `otaRestart` (≈0.7 с) вызывает `ESP.restart()`. ArduinoOTA перезагружает
+  плату сам после `Update.end()`.
+- **Подтверждение образа.** В arduino-esp32 включён
+  `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`: образ после OTA стартует в состоянии
+  `PENDING_VERIFY`, а `initArduino()` при старте сам вызывает
+  `esp_ota_mark_app_valid_cancel_rollback()` (дефолтная `verifyOta()` возвращает
+  `true`). Отдельного кода подтверждения не требуется; авто-откат по
+  неработоспособности возможен только через свою `verifyOta()` — не реализовано.
+- **Доступ.** `device.otaPassword` (NVS, секция `device`; поле «Пароль OTA» на
+  вкладке «Общее»): пусто — OTA открыта для всех в локальной сети; задан — HTTP
+  требует `X-OTA-Token`, ArduinoOTA — `--auth` (`upload_flags` в OTA-среде).
+  Остальные маршруты API по-прежнему без аутентификации (открытый вопрос).
+- **Что не входит:** обновление по внешнему URL (pull), подпись образа, массовое
+  обновление, откат по неработоспособности.

@@ -14,12 +14,13 @@
 
 - **Инфраструктура**: `BoardPins`, `NVSStorage`, `AppConfig`; `FlashDebug` — заготовка (не подключён в `src/main.cpp`).
 - **Сеть**: `WiFiManager`, `HttpServer` (ESPAsyncWebServer).
+- **OTA**: `OtaManager` + `OtaAPI` — обновление прошивки и файловой системы по Wi-Fi (HTTP `POST /api/system/ota` и ArduinoOTA/espota, порт 3232).
 - **Объектная модель**: `ObjectManager`, `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`), `DevicePayload`.
 - **Транспорт**: `ITransport`, `HttpTransport`.
-- **Задачи**: `RTOSManager` (FreeRTOS), `OledManager`; `DeepSleepManager` — заготовка (не подключён в `src/main.cpp`).
-- **API**: `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
-- **Сборка**: `platformio.ini`, `boards/`, `variants/`, `scripts/` (патчи, gzip, копирование бинарников).
-- **Frontend**: каркас на Vite (Vanilla JS); вкладки: Общее, Wi-Fi, Задержки, Интеграции, Объекты, Переменные, Пример; включение/выключение объектов из UI.
+- **Задачи**: `RTOSManager` (FreeRTOS: `objectReadTask`, `oledTask`, `httpTelemetryTask`, `netCheckTask`, `otaTask`), `OledManager`; `DeepSleepManager` — заготовка (не подключён в `src/main.cpp`).
+- **API**: `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`.
+- **Сборка**: `platformio.ini` (среды `heltec_wifi_lora_32_V4` и `heltec_wifi_lora_32_V4_ota`), `boards/`, `variants/`, `scripts/` (патчи, gzip, копирование бинарников).
+- **Frontend**: каркас на Vite (Vanilla JS); вкладки: Общее, Wi-Fi, Задержки, Интеграции, Объекты, Переменные, Обновление, Пример; включение/выключение объектов из UI, загрузка прошивки/ФС по Wi-Fi.
 - **Данные**: `data/config/objects.json` (пример: реле + датчик), `data/config/version.json`.
 - **Документация**: `docs/` (архитектура, API, конфигурация, разработка, расширение, диагностика) и `memory-bank/` (контекст разработки проекта).
 
@@ -42,17 +43,23 @@
    > Frontend собирается **до** прошивки и файловой системы, иначе ассеты не попадут в образ LittleFS.
 4. Соберите прошивку:
    ```bash
-   pio run
+   pio run -e heltec_wifi_lora_32_V4
    ```
 5. Прошейте плату:
    ```bash
-   pio run --target upload
+   pio run -e heltec_wifi_lora_32_V4 --target upload
    ```
 6. Соберите и загрузите файловую систему:
    ```bash
-   pio run --target buildfs
-   pio run --target uploadfs
+   pio run -e heltec_wifi_lora_32_V4 --target buildfs
+   pio run -e heltec_wifi_lora_32_V4 --target uploadfs
    ```
+
+> В `platformio.ini` две среды: `heltec_wifi_lora_32_V4` (USB) и
+> `heltec_wifi_lora_32_V4_ota` (OTA по Wi-Fi, espota). Команда без `-e`
+> применяется к обеим средам сразу, поэтому среду указывайте явно.
+> Обновление по Wi-Fi без USB (прошивка и ФС) — вкладка «Обновление» в
+> веб-интерфейсе или [docs/development.md §2.4.1](docs/development.md#241-обновление-по-wifi-ota).
 
 > Если `pio` отсутствует в `PATH`, используйте полный путь, например
 > `%USERPROFILE%\.platformio\penv\Scripts\platformio.exe run`.

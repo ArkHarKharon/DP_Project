@@ -18,7 +18,10 @@ export const ENDPOINTS = {
     setVariable:      '/api/nocode/variables/set',
     setMock:          '/api/testing/mock',
     clearMock:        '/api/testing/mock/clear',
-    restart:          '/api/system/restart'
+    restart:          '/api/system/restart',
+    // OTA: GET — состояние/версия, POST ?target=fw|fs — загрузка образа
+    ota:              '/api/system/ota',
+    status:           '/api/system/status'
 };
 
 export const CONFIG_SECTIONS = ['wifi', 'device', 'timeouts', 'integrations', 'hardware'];

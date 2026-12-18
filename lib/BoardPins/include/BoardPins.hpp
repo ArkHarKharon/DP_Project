@@ -52,3 +52,18 @@
 #ifndef DIR_PIN
   #define DIR_PIN 40
 #endif
+
+// ---- Энергосбережение (build_flags) -------------------------
+// Модемный сон Wi-Fi (WIFI_PS_MIN_MODEM): основной резерв по току для
+// автономной работы — минус десятки мА, цена — +50…100 мс к отклику HTTP.
+// Отключить: -D POWER_WIFI_MODEM_SLEEP=0
+#ifndef POWER_WIFI_MODEM_SLEEP
+  #define POWER_WIFI_MODEM_SLEEP 1
+#endif
+
+// Частота CPU после старта, МГц. 80 вместо 240 — минус ~15…25 мА в простое;
+// Wi-Fi, AsyncTCP и задачи проекта на 80 МГц работают. 0 — не трогать.
+// Отключить: -D POWER_CPU_FREQ_MHZ=240
+#ifndef POWER_CPU_FREQ_MHZ
+  #define POWER_CPU_FREQ_MHZ 80
+#endif

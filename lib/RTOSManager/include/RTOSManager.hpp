@@ -13,6 +13,8 @@
 //  core 0 (WiFi/net):                                                //
 //    httpTelemetryTask — HTTP telemetry отправка (trigger + interval) //
 //    netCheckTask      — WiFi watchdog (reconnect, AP retry)          //
+//    otaTask           — ArduinoOTA (espota, порт 3232); HTTP-OTA     //
+//                        идёт через async-сервер и этой задачи не касается
 //                                                                    //
 //  core 1 (logic/hardware):                                          //
 //    objectReadTask    — опрос датчиков + FORCE-режимы               //
@@ -47,6 +49,7 @@ public:
     static void oledTask        (void* pvParams);  // core 1
     static void httpTelemetryTask(void* pvParams); // core 0
     static void netCheckTask    (void* pvParams);  // core 0
+    static void otaTask         (void* pvParams);  // core 0: ArduinoOTA (espota)
 
     // Немедленный опрос объектов + отправка телеметрии.
     // Вызывать из API после успешного изменения данных/моков.
