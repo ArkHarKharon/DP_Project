@@ -59,6 +59,7 @@
 | 2026-12-17 | espota `pio run -e …_ota -t upload` | `SUCCESS` 42.58 с, 100 %; `[OTA] ArduinoOTA: готово (1159552 байт)`; `app1 → app0` (`tmp/verify/serial_espota.log`) |
 | 2026-12-17 | Негатив OTA | `400` без target; `500 Wrong Magic Byte` на мусорном образе (раздел не меняется); `device.otaPassword=secret` → `401` без токена, OK с `X-OTA-Token`; сброс пароля — снова открыто |
 | 2026-12-17 | Патч plain-post на железе | бинарь без `-H Content-Type` → curl exit 56, устройство живо (`/api/system/status` 200) |
+| 2026-12-17 | Git / публикация | коммиты `2f8ce53` (курсовая) и `1a1dfbd` (прошивка v0.4.0); создан публичный репозиторий `ArkHarKharon/DP_Project`, remote `origin` (SSH), `main` → `origin/main` |
 
 Не проверено на железе (2026-12-17): вкладка «Обновление» из браузера
 (XHR-прогресс), визуально экран `FOTA/SOTA` при OTA, `upload_flags = --auth=…`
