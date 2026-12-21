@@ -23,6 +23,12 @@
   `pio run -e heltec_wifi_lora_32_V4` SUCCESS 20.03 с (Flash 1 159 473 Б, RAM 15.6 %),
   `buildfs` SUCCESS 9.75 с; артефакты
   `bin/12-2026/21-12-2026/Device_FW|FS_21.12.2026.19.42.bin`.
+- **Прошито по OTA 2026-12-21** (`192.168.1.139`): ФС — HTTP
+  `POST /api/system/ota?target=fs` (3 538 944 Б, `200`); прошивка — espota
+  `pio run -e heltec_wifi_lora_32_V4_ota -t upload` SUCCESS 47.89 с, `Result: OK`;
+  раздел `app0 → app1`, версия `21.12.2026.19.42`, uptime 26 с, free heap 215 004 Б,
+  `cpuFreqMHz 80`, батарея 3.84 В / 55 %. После сборки `_ota`-среды
+  `Device_FS_*.bin` пропал из `bin/12-2026/21-12-2026/` — восстановлен `buildfs`.
 - **На железе не проверено:** цикл с системной и выключение после последней
   страницы, удержание (IP/AP), перезапуск после отпускания, режим
   `displayOffTimeoutMs == 0`.
