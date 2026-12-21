@@ -347,12 +347,27 @@ async function saveGeneral() {
     showStatus(result.message, !result.success);
 }
 
+// Числовое поле формы: пустое или нечисловое значение НЕЛЬЗЯ отправлять как 0 —
+// иначе пустое поле «Отключение экрана» (ключа в NVS ещё нет → UI показывает
+// пусто) при первом же сохранении записывало displayOffTimeoutMs = 0, то есть
+// «экран горит всегда» (поймано на устройстве 2026-12-21). Такие поля просто
+// не отправляем — сервер оставит текущие значения.
+function readNumberField(id) {
+    const raw = document.getElementById(id)?.value;
+    if (raw === undefined || raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+}
+
 async function saveTimeouts() {
-    const payload = {
-        objectsReadTimeoutMs: Number(document.getElementById('objectsReadTimeoutMs')?.value ?? 0),
-        wiFiTxIntervalMs: Number(document.getElementById('wiFiTxIntervalMs')?.value ?? 0),
-        displayOffTimeoutMs: Number(document.getElementById('displayOffTimeoutMs')?.value ?? 0)
-    };
+    const payload = {};
+    const objectsRead = readNumberField('objectsReadTimeoutMs');
+    const wifiTx = readNumberField('wiFiTxIntervalMs');
+    const displayOff = readNumberField('displayOffTimeoutMs');
+    if (objectsRead !== null) payload.objectsReadTimeoutMs = objectsRead;
+    if (wifiTx !== null) payload.wiFiTxIntervalMs = wifiTx;
+    if (displayOff !== null) payload.displayOffTimeoutMs = displayOff;
+
     const result = await saveConfig(ENDPOINTS.saveTimeouts, payload);
     showStatus(result.message, !result.success);
 }
