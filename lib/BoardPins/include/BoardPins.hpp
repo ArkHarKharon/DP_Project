@@ -67,3 +67,26 @@
 #ifndef POWER_CPU_FREQ_MHZ
   #define POWER_CPU_FREQ_MHZ 80
 #endif
+
+// ---- LoRa FEM / PA (Heltec V4.2 и V4.3) ----------------------
+// Внешний RF-фронтенд платы: GC1109 (V4.2) или KCT8103L (V4.3).
+// Пины управления (эталон: meshtastic variants/esp32s3/heltec_v4):
+//   GPIO7  LORA_PA_POWER — EN LDO питания FEM (VCC0/VCC1)
+//   GPIO2  CSD           — HIGH = чип включён
+//   GPIO46 CPS           — HIGH = полный PA (у V4.3 роль CPS у DIO2, CTX = GPIO5)
+// LoRa в прошивке не используется, а после сброса эти пины свободны и плавают:
+// замер 2026-12-21 показал на GPIO7 2.13 В — выше порога EN LDO (~1.2 В), то
+// есть МШУ мог оставаться запитанным. Поэтому FEM явно гасится в setup().
+// Отключить: -D POWER_LORA_FEM_OFF=0
+#ifndef POWER_LORA_FEM_OFF
+  #define POWER_LORA_FEM_OFF 1
+#endif
+#ifndef LORA_FEM_PIN_POWER
+  #define LORA_FEM_PIN_POWER 7
+#endif
+#ifndef LORA_FEM_PIN_CSD
+  #define LORA_FEM_PIN_CSD 2
+#endif
+#ifndef LORA_FEM_PIN_CPS
+  #define LORA_FEM_PIN_CPS 46
+#endif

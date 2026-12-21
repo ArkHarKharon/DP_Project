@@ -53,6 +53,22 @@ void setup() {
     pinMode(LED_BUILTIN, OUTPUT);
     digitalWrite(LED_BUILTIN, LOW);
 
+    // ---- LoRa FEM выключен --------------------------------------
+    // LoRa в прошивке не используется; управляющие пины внешнего FEM
+    // (GC1109/KCT8103L) после сброса плавают — на GPIO7 висело 2.13 В, выше
+    // порога EN LDO, и МШУ мог оставаться запитанным. Снимаем питание LDO и
+    // уводим чип в shutdown. POWER_LORA_FEM_OFF=0 — не трогать.
+#if POWER_LORA_FEM_OFF
+    pinMode(LORA_FEM_PIN_POWER, OUTPUT);
+    digitalWrite(LORA_FEM_PIN_POWER, LOW);   // LORA_PA_POWER: LDO FEM выключен
+    pinMode(LORA_FEM_PIN_CSD, OUTPUT);
+    digitalWrite(LORA_FEM_PIN_CSD, LOW);     // CSD: shutdown чипа FEM
+    pinMode(LORA_FEM_PIN_CPS, OUTPUT);
+    digitalWrite(LORA_FEM_PIN_CPS, LOW);     // CPS/CTX: PA выключен
+    Serial.printf("[Power] LoRa FEM off: GPIO%d/%d/%d = LOW\n",
+                  LORA_FEM_PIN_POWER, LORA_FEM_PIN_CSD, LORA_FEM_PIN_CPS);
+#endif
+
     // ---- Семафоры -----------------------------------------------
     gPayloadMutex     = xSemaphoreCreateMutex();
     gWifiSendTrigger  = xSemaphoreCreateBinary();

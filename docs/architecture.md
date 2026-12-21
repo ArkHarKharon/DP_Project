@@ -154,7 +154,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 ## 11. Энергосбережение
 
 Устройство остаётся постоянно онлайн (Wi-Fi + HTTP API), поэтому глубокий сон
-(`DeepSleepManager`, заготовка) не используется. Потребление снижают три меры,
+(`DeepSleepManager`, заготовка) не используется. Потребление снижают меры,
 включённые по умолчанию:
 
 | Мера | Где | Управление |
@@ -162,6 +162,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 | Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM`) | `WiFiManager::begin()` — `WiFi.setSleep(true)` | build-флаг `POWER_WIFI_MODEM_SLEEP=0` отключает |
 | CPU 80 МГц вместо 240 | `setup()` — `setCpuFrequencyMhz()` | build-флаг `POWER_CPU_FREQ_MHZ=240` возвращает 240 (0 — не трогать) |
 | Авто-выключение OLED по бездействию | `OledManager::updateDisplay()` → `sleepDisplay()` | конфиг `timeouts.displayOffTimeoutMs` (0 — экран горит всегда), будит нажатие `BOOT_KEY`; PRG запускает один цикл страниц (`startOneCycle()`) и гасит экран после последней |
+| LoRa FEM выключен (GC1109 / KCT8103L) | `setup()` — GPIO7/2/46 = `LOW` (EN LDO, CSD, CPS) | build-флаг `POWER_LORA_FEM_OFF=0` отключает; пины — `LORA_FEM_PIN_*` |
 
 - Флаги `POWER_*` определены в `lib/BoardPins/include/BoardPins.hpp` (значения по
   умолчанию) и продублированы в `platformio.ini` (`build_flags`).
@@ -170,6 +171,9 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
   возвращает максимальную отзывчивость и максимальный ток.
 - Экран в погашенном состоянии не потребляет ни свечения, ни I²C-кадров; замер
   батареи при этом продолжается.
+- LoRa FEM: прошивка радио не использует, но управляющие пины FEM после сброса
+  плавают (замер 2026-12-21: GPIO7 = 2.13 В — выше порога EN LDO, МШУ мог быть
+  запитан), поэтому `setup()` явно снимает питание и уводит чип в shutdown.
 
 ## 12. OTA (обновление по сети)
 
