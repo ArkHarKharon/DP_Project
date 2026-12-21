@@ -112,7 +112,8 @@ void OledManager::displayWiFiAPOnPrgButton(String ssidAP, String passwordAP, Str
 //  перерисовывается ближайшим updateDisplay() без спецподготовки.     //
 // ================================================================== //
 void OledManager::notifyActivity() {
-    _lastActivityMs = millis();
+    _lastActivityMs   = millis();
+    _lastPageChangeMs = millis();   // активность (кнопка) сдвигает и смену страницы
     wakeDisplay();
 }
 
@@ -120,7 +121,7 @@ void OledManager::sleepDisplay() {
     if (_asleep) return;
     _asleep = true;
     display.displayOff();
-    Serial.println("[OledManager] экран выключен (бездействие)");
+    Serial.println("[OledManager] экран выключен");
 }
 
 void OledManager::wakeDisplay() {
@@ -130,6 +131,29 @@ void OledManager::wakeDisplay() {
     _lastActivityMs   = millis();
     _lastPageChangeMs = millis();   // ротация начинается заново, без прыжка страницы
     Serial.println("[OledManager] экран включён");
+}
+
+// ================================================================== //
+//  Показ одного цикла страниц по кнопке PRG                          //
+//                                                                    //
+//  Нажатие PRG перезапускает карусель с системной страницы и ведёт   //
+//  её ровно один круг: системная → переменная 1 → … → переменная N.  //
+//  После последней страницы экран гаснет (если он не переведён в     //
+//  режим «горит всегда», displayOffTimeoutMs == 0).                  //
+// ================================================================== //
+void OledManager::startOneCycle() {
+    if (_otaActive) return;   // экран занят прогрессом OTA — не мешаем
+
+    wakeDisplay();            // displayOn(), если экран был погашен
+
+    const unsigned long now = millis();
+    _currentPage          = 0;      // всегда с системной страницы
+    _oneCycleActive       = true;
+    _lastActivityMs       = now;
+    _lastPageChangeMs     = now;
+    _rotationTimerStarted = true;   // таймеры уже взведены — не переинициализировать
+
+    Serial.println("[OledManager] цикл страниц PRG: старт с системной страницы");
 }
 
 // ================================================================== //
@@ -357,6 +381,8 @@ void OledManager::renderVariablePage(const OledPageItem& item) {
 //  updateDisplay — вызывается oledTask каждые 50 мс                   //
 //                                                                    //
 //  Ротация: System → Variable 1 → Variable 2 → ... каждые 5000 мс.   //
+//  Тур по PRG (_oneCycleActive): шаг тот же, но без кольца — после    //
+//  последней страницы экран гаснет.                                   //
 //  Значения обновляются каждый кадр, страница меняется по таймеру.    //
 // ================================================================== //
 void OledManager::updateDisplay() {
@@ -381,7 +407,9 @@ void OledManager::updateDisplay() {
         _rotationTimerStarted = true;
     } else {
         const uint32_t timeoutMs = AppConfig::instance().timeouts.displayOffTimeoutMs;
-        if (timeoutMs > 0 && !_asleep && (now - _lastActivityMs) >= timeoutMs) {
+        // Во время тура по кнопке PRG экран гасит сам тур, а не бездействие.
+        if (timeoutMs > 0 && !_oneCycleActive && !_asleep &&
+            (now - _lastActivityMs) >= timeoutMs) {
             sleepDisplay();
         }
     }
@@ -395,7 +423,24 @@ void OledManager::updateDisplay() {
     // 2. Таймер ротации
     if (now - _lastPageChangeMs >= PAGE_ROTATE_MS) {
         _lastPageChangeMs = now;
-        _currentPage = (_currentPage + 1) % pageCount();
+        if (_oneCycleActive) {
+            // Тур по кнопке PRG: по одной странице, после последней — экран гаснет.
+            if (_currentPage + 1 < pageCount()) {
+                _currentPage++;
+            } else {
+                _oneCycleActive = false;
+                Serial.println("[OledManager] цикл страниц PRG завершён");
+                if (AppConfig::instance().timeouts.displayOffTimeoutMs > 0) {
+                    sleepDisplay();
+                    return;   // кадр не рисуем — экран уже погашен
+                }
+                // displayOffTimeoutMs == 0 («экран горит всегда») — не гасим,
+                // а возвращаемся к обычной ротации с системной страницы.
+                _currentPage = 0;
+            }
+        } else {
+            _currentPage = (_currentPage + 1) % pageCount();
+        }
     }
 
     // 3. Отрисовка текущей страницы

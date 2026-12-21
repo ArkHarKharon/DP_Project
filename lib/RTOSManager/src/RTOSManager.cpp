@@ -185,25 +185,59 @@ void RTOSManager::netCheckTask(void* pvParams) {
 
 // ================================================================== //
 //  oledTask  (core 1)                                                //
+//                                                                    //
+//  Кнопка PRG (BOOT_KEY):                                            //
+//    короткое нажатие (< PRG_HOLD_INFO_MS, отпущена) — один цикл      //
+//      страниц с системной и выключение экрана (startOneCycle);      //
+//    удержание дольше — пока кнопка нажата, на экране IP/SSID или    //
+//      параметры AP; после отпускания цикл начинается заново с       //
+//      системной страницы.                                           //
 // ================================================================== //
+static constexpr unsigned long PRG_HOLD_INFO_MS = 800;   // порог «удержание → IP/AP»
+
 void RTOSManager::oledTask(void* pvParams) {
+    bool buttonWasDown = false;         // кнопка была нажата на прошлой итерации
+    unsigned long buttonDownAtMs = 0;   // момент нажатия (для порога удержания)
+
     for (;;) {
         if (goingToSleep) { vTaskDelay(portMAX_DELAY); }
 
-        if (digitalRead(BOOT_KEY) == LOW) {
-            // Кнопка будит погашенный экран и сбрасывает таймер бездействия;
-            // пока она удерживается, на экране IP/SSID или параметры AP.
-            OledManager::instance().notifyActivity();
-            if (WiFi.status() == WL_CONNECTED) {
-                OledManager::instance().displayIpOnPrgButton(WiFi.localIP().toString(), WiFi.SSID());
-            } else {
-                OledManager::instance().displayWiFiAPOnPrgButton(
-                    AppConfig::instance().wifi.apSsid,
-                    AppConfig::instance().wifi.apPassword,
-                    WiFi.softAPIP().toString());
+        const bool buttonDown = (digitalRead(BOOT_KEY) == LOW);
+
+        if (buttonDown) {
+            if (!buttonWasDown) {
+                // Фронт нажатия: включаем экран и начинаем показ с системной страницы.
+                buttonWasDown  = true;
+                buttonDownAtMs = millis();
+                OledManager::instance().startOneCycle();
             }
-            vTaskDelay(pdMS_TO_TICKS(200));
+
+            if (millis() - buttonDownAtMs >= PRG_HOLD_INFO_MS) {
+                // Удержание: пока кнопка нажата, на экране IP/SSID или параметры AP.
+                OledManager::instance().notifyActivity();
+                if (WiFi.status() == WL_CONNECTED) {
+                    OledManager::instance().displayIpOnPrgButton(WiFi.localIP().toString(), WiFi.SSID());
+                } else {
+                    OledManager::instance().displayWiFiAPOnPrgButton(
+                        AppConfig::instance().wifi.apSsid,
+                        AppConfig::instance().wifi.apPassword,
+                        WiFi.softAPIP().toString());
+                }
+                vTaskDelay(pdMS_TO_TICKS(200));
+                continue;
+            }
+
+            // Короткое нажатие: тур уже идёт — просто рисуем его текущую страницу.
+            OledManager::instance().updateDisplay();
+            vTaskDelay(pdMS_TO_TICKS(50));
             continue;
+        }
+
+        if (buttonWasDown) {
+            // Отпускание: цикл стартует заново с системной страницы — она, как и
+            // после показа IP/AP, держится полные PAGE_ROTATE_MS.
+            buttonWasDown = false;
+            OledManager::instance().startOneCycle();
         }
 
         OledManager::instance().updateDisplay();

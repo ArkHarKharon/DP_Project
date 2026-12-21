@@ -61,7 +61,7 @@
 | Задача | Ядро | Приоритет | Стек | Поведение |
 |---|---|---|---|---|
 | `objectReadTask` | 1 | 2 | 4096 | Собирает значения объектов в `gSharedPayload`; при изменении числа объектов делает полный снимок, иначе — быстрое обновление. Watchdog: перезагрузка при свободной куче < 20 000 байт. |
-| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; ротация страниц: системный статус и по одной переменной `ObjectManager` каждые 5 с; при удержании `BOOT_KEY` показывает IP/SSID или параметры AP и будит экран; по бездействию дольше `timeouts.displayOffTimeoutMs` экран гаснет и кадры не рисуются. |
+| `oledTask` | 1 | 1 | 4096 | Обновляет OLED каждые 50 мс; ротация страниц: системный статус и по одной переменной `ObjectManager` каждые 5 с. Нажатие `BOOT_KEY` (PRG) запускает ровно один цикл страниц с системной, после чего экран гаснет (`startOneCycle()`); удержание дольше 0,8 с показывает IP/SSID или параметры AP; по бездействию дольше `timeouts.displayOffTimeoutMs` экран гаснет и кадры не рисуются. |
 | `httpTelemetryTask` | 0 | 2 | 4096 | Ждёт `gWifiSendTrigger` с таймаутом `wiFiTxIntervalMs` или выдерживает интервал; отправляет непустой снимок через `HttpTransport`. |
 | `netCheckTask` | 0 | 0 | 4096 | Каждые 30 с вызывает `WiFiManager::checkAndReconnect()`. |
 | `otaTask` | 0 | 1 | 6144 | Каждые 20 мс `OtaManager::handle()`: при первом `WL_CONNECTED` поднимает ArduinoOTA (espota, UDP 3232), далее `handle()`; на время передачи прошивки блокируется внутри `_runUpdate()`. HTTP-OTA идёт через async-сервер и этой задачи не касается. |
@@ -161,7 +161,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 |---|---|---|
 | Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM`) | `WiFiManager::begin()` — `WiFi.setSleep(true)` | build-флаг `POWER_WIFI_MODEM_SLEEP=0` отключает |
 | CPU 80 МГц вместо 240 | `setup()` — `setCpuFrequencyMhz()` | build-флаг `POWER_CPU_FREQ_MHZ=240` возвращает 240 (0 — не трогать) |
-| Авто-выключение OLED по бездействию | `OledManager::updateDisplay()` → `sleepDisplay()` | конфиг `timeouts.displayOffTimeoutMs` (0 — экран горит всегда), будит `BOOT_KEY` |
+| Авто-выключение OLED по бездействию | `OledManager::updateDisplay()` → `sleepDisplay()` | конфиг `timeouts.displayOffTimeoutMs` (0 — экран горит всегда), будит нажатие `BOOT_KEY`; PRG запускает один цикл страниц (`startOneCycle()`) и гасит экран после последней |
 
 - Флаги `POWER_*` определены в `lib/BoardPins/include/BoardPins.hpp` (значения по
   умолчанию) и продублированы в `platformio.ini` (`build_flags`).

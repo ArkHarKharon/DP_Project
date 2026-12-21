@@ -53,10 +53,19 @@ public:
     // гасится (SSD1306 sleep, содержимое GDDRAM сохраняется), и кадры
     // больше не рисуются; будит notifyActivity() — кнопка BOOT. При
     // displayOffTimeoutMs == 0 экран горит всегда.
-    void notifyActivity();                 // сбросить таймер бездействия и разбудить
+    void notifyActivity();                 // сбросить таймеры бездействия и смены страницы
     void sleepDisplay();                   // погасить экран сейчас
     void wakeDisplay();                    // включить экран, если он погашен
     bool isDisplayAsleep() const { return _asleep; }
+
+    // ---- Показ по кнопке PRG -------------------------------------
+    // Один цикл страниц: системная → переменная 1 → … → переменная N,
+    // после чего экран гаснет. Запускается из oledTask нажатием BOOT.
+    // Пока цикл идёт, авто-выключение по бездействию не срабатывает;
+    // при displayOffTimeoutMs == 0 экран не гаснет — после цикла
+    // возвращается обычная ротация.
+    void startOneCycle();
+    bool oneCycleActive() const { return _oneCycleActive; }
 
     // ---- Прогресс OTA -------------------------------------------
     // Пока активен, updateDisplay() рисует только кадр «FOTA/SOTA + %»
@@ -77,6 +86,8 @@ private:
 
     bool          _asleep            = false;  // экран погашен (энергосбережение)
     unsigned long _lastActivityMs    = 0;      // последняя активность (кнопка, старт)
+
+    bool          _oneCycleActive    = false;  // идёт показ одного цикла по кнопке PRG
 
     bool          _otaActive         = false;  // экран занят прогрессом OTA
     uint8_t       _otaPercent        = 0;
