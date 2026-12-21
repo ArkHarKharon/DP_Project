@@ -546,14 +546,17 @@ async function waitForReboot() {
 //  Данные — только из GET /api/system/status. Ток устройство не
 //  измеряет: показываются напряжение/процент (оценка по делителю),
 //  состояния энергосбережения и сырой JSON статуса. Автообновление
-//  раз в 10 с держит Wi-Fi в работе и само расходует батарею —
+//  раз в минуту держит Wi-Fi в работе и само расходует батарею —
 //  по умолчанию выключено, при уходе с вкладки гаснет.
 // ------------------------------------------------------------------
 
 const POWER_HISTORY_KEY = 'dp_power_history_v1';
 const POWER_HISTORY_MAX = 500;             // точек в localStorage (≈ 8 ч при 1 точке/мин)
-const POWER_HISTORY_MIN_GAP_MS = 60000;
-const POWER_AUTO_REFRESH_MS = 10000;
+// Период автоопроса — 1 минута. Минимальный интервал точки истории чуть меньше
+// периода (50 с): иначе из-за разной длительности fetch интервал между точками
+// иногда выходит 59.8 с, и точка очередной автоитерации молча пропадает.
+const POWER_HISTORY_MIN_GAP_MS = 50000;
+const POWER_AUTO_REFRESH_MS = 60000;
 
 let powerAutoTimer = null;
 
@@ -568,7 +571,8 @@ function writePowerHistory(list) {
     try { localStorage.setItem(POWER_HISTORY_KEY, JSON.stringify(list)); } catch { /* квота или запрет */ }
 }
 
-// Точка истории: не чаще раза в минуту, иначе автообновление забивает график.
+// Точка истории: не чаще раза в 50 с — ручные нажатия «↻ Обновить» не забивают
+// график, а каждая автоитерация (раз в минуту) точку добавляет.
 function appendPowerHistory(voltage, percent) {
     const v = Number(voltage);
     if (voltage === null || voltage === undefined || !isFinite(v)) return;

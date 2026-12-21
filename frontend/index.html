@@ -78,8 +78,8 @@
             <div class="tab-head">
                 <h1>Питание</h1>
                 <div class="power-controls">
-                    <label title="Опрашивать устройство раз в 10 с — само расходует батарею">
-                        <input type="checkbox" id="powerAutoRefresh"> автообновление 10 с
+                    <label title="Опрашивать устройство раз в минуту — само расходует батарею">
+                        <input type="checkbox" id="powerAutoRefresh"> автообновление 1 мин
                     </label>
                     <button type="button" id="powerRefreshBtn" class="refresh-btn"
                             title="Запросить у устройства свежий статус">↻ Обновить</button>
@@ -132,7 +132,8 @@
             <h2>История батареи (этот браузер)</h2>
             <p class="hint">
                 Точки пишутся в <code>localStorage</code> браузера при каждом обновлении (не на
-                устройстве), не чаще раза в минуту, до 500 последних измерений.
+                устройстве), не чаще раза в 50 с, до 500 последних измерений (≈ 8 ч при опросе
+                раз в минуту).
             </p>
             <div class="power-chart-wrap">
                 <canvas id="powerChart" height="180"></canvas>

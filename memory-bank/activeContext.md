@@ -4,38 +4,31 @@
 
 ## 1. Текущий фокус
 
-**Рабочий срез на 2026-12-21 (вечер):** диагностика энергосбережения (прошивка 0.4.2).
+**Рабочий срез на 2026-12-21 (вечер):** энергопотребление и вкладка «Питание»
+(прошивка 0.4.2, ФС `21.12.2026.20.16`).
 
-- Автономность ~24 ч при батарее 3 Ач ≈ 125 мА среднего тока — уровень «Wi-Fi без
-  power save». Причина-кандидат: в arduino-esp32 2.0.17 `WiFi.setSleep()` до
-  `WiFi.mode(WIFI_STA)` — no-op (`WiFiGeneric.cpp::setSleep`), режим применяется в
-  событии `STA_START` (для ESP32-S3 по умолчанию `MIN_MODEM`), а `WIFI_PS_MAX_MODEM`
-  нужно вызывать ПОСЛЕ `WiFi.mode()`; `WiFi.setTxPower()` требует запущенного STA/AP.
-- В `GET /api/system/status` добавлены: `wifi.psMode`/`psModeName`
+- Автономность ~24 ч при батарее 3 Ач ≈ 125 мА. Проверено на железе 2026-12-21:
+  `wifi.psMode 1` (**min_modem** — сон включён), `cpuFreqMHz 80`, `oled.asleep true`
+  через 30 с, `battery.dividerOn true`, `txPowerDbm 20.0`, `channel 6`, `rssi -44`.
+  **Вывод: сутки не из-за «Wi-Fi без power save»** — искать дальше: замер тока,
+  снижение `txPower` (20 dBm при −44 dBm), `MAX_MODEM`, прочие потребители платы.
+- Диагностика в `GET /api/system/status`: `wifi.psMode`/`psModeName`
   (`esp_wifi_get_ps`), `wifi.sleepRequested`, `wifi.txPowerDbm`, `wifi.channel`,
   `battery.dividerOn`, блок `oled` (`asleep`, `oneCycle`, `otaProgress`); в Serial
-  после подключения — `[WiFi] энергосбережение: ps=…, TX=… dBm, канал …`.
-- Живое устройство (2026-12-21): `cpuFreqMHz 80`, RSSI −44 dBm, `apMode false`,
-  `integrations` — один пустой сервер (трафика в эфир нет), `timeouts` в NVS без
-  `displayOffTimeoutMs` (действует дефолт 30 000 мс).
-- Сборки: `npm run build` (`21.12.2026.19.58`), `pio run` SUCCESS 26.70 с,
-  `buildfs` SUCCESS 8.87 с; артефакты
-  `bin/12-2026/21-12-2026/Device_FW|FS_21.12.2026.19.58.bin`.
-- Вкладка «Питание» в UI (0.4.3, только чтение из `/api/system/status`): батарея +
-  энергосбережение + сырой JSON, «↻ Обновить», тумблер автообновления 10 с (по
-  умолчанию выкл., гаснет при уходе с вкладки), график напряжения по истории в
-  `localStorage` (`dp_power_history_v1`, до 500 точек, шаг ≥ 60 с). Сборки
-  `21.12.2026.20.04` и `buildfs` SUCCESS 9.37 с; на устройстве не проверена.
-- **Прошито и проверено на железе (2026-12-21, `192.168.1.139`):** ФС
-  `21.12.2026.20.04` — HTTP OTA (3 538 944 Б, `200`); прошивка 0.4.2 — espota
-  `pio run -e …_ota -t upload` SUCCESS 49.95 с, `Result: OK`, `app1 → app0`.
-  Статус: `cpuFreqMHz 80`, **`wifi.psMode 1` (`min_modem`)**, `sleepRequested true`,
-  `txPowerDbm 20.0`, `channel 6`, `rssi -44`, `battery.dividerOn true`,
-  `oled.asleep true` через 30 с. Страница с устройства в headless Chrome — пункт
-  «Питание» есть, ошибок JS нет.
-- **Вывод:** modem sleep включён → суточная автономность не из-за него. Дальше:
-  A/B `POWER_WIFI_MODEM_SLEEP=0`, замер мультиметром/логом батареи, `MAX_MODEM`,
-  снижение `txPower` (сейчас 20.0 dBm при −44 dBm).
+  `[WiFi] энергосбережение: ps=…, TX=… dBm, канал …`. Ловушка arduino-esp32 2.0.17:
+  `setSleep()` до `WiFi.mode(WIFI_STA)` — no-op, режим применяется в событии
+  `STA_START`; `WIFI_PS_MAX_MODEM` — ПОСЛЕ `WiFi.mode()`, `setTxPower()` — после
+  подключения. `timeouts` в NVS без `displayOffTimeoutMs` (действует дефолт 30 000 мс),
+  `integrations` — один пустой сервер (трафика в эфир нет).
+- Вкладка «Питание» в UI (0.4.3/0.4.4, только чтение из `/api/system/status`):
+  батарея + энергосбережение + сырой JSON, «↻ Обновить», тумблер автообновления
+  **1 мин** (0.4.4; по умолчанию выкл., гаснет при уходе с вкладки), график
+  напряжения по истории в `localStorage` (`dp_power_history_v1`, до 500 точек,
+  точка не чаще раза в 50 с).
+- Прошито по OTA 2026-12-21: ФС `21.12.2026.20.04` (HTTP, 3 538 944 Б), прошивка
+  0.4.2 (espota, SUCCESS 49.95 с, `app1 → app0`); устройство отдаёт новую страницу
+  (headless Chrome — без ошибок JS). ФС `21.12.2026.20.16` (0.4.4) на устройство
+  ещё не заливалась.
 - **Не проверено:** клик по «Питанию» и история в браузере на реальном устройстве;
   замер автономности.
 
