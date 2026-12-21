@@ -108,6 +108,11 @@
 
 ### relay
 
+> Поставляемый `data/config/objects.json` теперь содержит только `light1` (`bh1750`):
+> тестовые `relay1` («Test Relay», GPIO 5) и `temp1` (`temperature`) из шаблона
+> убраны в 0.4.9. Примеры ниже — форматы для добавления своих объектов через UI
+> («Переменные» → «Добавить переменную») или `POST /api/nocode/objects/add`.
+
 ```json
 {
   "id": "relay1",

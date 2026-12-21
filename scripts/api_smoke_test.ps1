@@ -202,23 +202,39 @@ Invoke-ApiTest -Name "Object types" -Method GET -Path "/api/nocode/object-types"
 Invoke-ApiTest -Name "Variables snapshot" -Method GET -Path "/api/nocode/variables"
 
 # 4. Variable writes and restore
-Invoke-ApiTest -Name "Set relay1 = true" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "relay1"; value = $true }
-Invoke-ApiTest -Name "Set temperature = 42.5" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "temperature"; value = 42.5 }
+# В поставляемом objects.json остался только датчик освещённости (тестовые relay1 и
+# temp1 убраны в 0.4.9), поэтому для проверки записи, моков и payload создаём
+# временные var_float/var_bool, а в конце раздела удаляем их.
+Invoke-ApiTest -Name "Cleanup tmp_float (pre)" -Method POST -Path "/api/nocode/objects/delete" `
+    -ExpectedStatus @(200, 404) -Body @{ id = "tmp_float" }
+Invoke-ApiTest -Name "Cleanup tmp_bool (pre)" -Method POST -Path "/api/nocode/objects/delete" `
+    -ExpectedStatus @(200, 404) -Body @{ id = "tmp_bool" }
+Invoke-ApiTest -Name "Add temp float for smoke" -Method POST -Path "/api/nocode/objects/add" -Body @{
+    id = "tmp_float"; name = "Smoke Float"; type = "var_float"; variable = "tmp_float"; enabled = $true;
+    config = @{ initial = 25.0; unit = "C"; description = "smoke test float" }
+}
+Invoke-ApiTest -Name "Add temp bool for smoke" -Method POST -Path "/api/nocode/objects/add" -Body @{
+    id = "tmp_bool"; name = "Smoke Bool"; type = "var_bool"; variable = "tmp_bool"; enabled = $true;
+    config = @{ initial = $false; description = "smoke test bool" }
+}
+
+Invoke-ApiTest -Name "Set tmp_bool = true" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "tmp_bool"; value = $true }
+Invoke-ApiTest -Name "Set tmp_float = 42.5" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "tmp_float"; value = 42.5 }
 Invoke-ApiTest -Name "Variables after writes" -Method GET -Path "/api/nocode/variables"
-Invoke-ApiTest -Name "Restore relay1 = false" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "relay1"; value = $false }
-Invoke-ApiTest -Name "Restore temperature = 25.0" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "temperature"; value = 25.0 }
+Invoke-ApiTest -Name "Restore tmp_bool = false" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "tmp_bool"; value = $false }
+Invoke-ApiTest -Name "Restore tmp_float = 25.0" -Method POST -Path "/api/nocode/variables/set" -Body @{ variable = "tmp_float"; value = 25.0 }
 
 # 5. Testing API
-Invoke-ApiTest -Name "Mock temperature = 99.9" -Method POST -Path "/api/testing/mock" -Body @{ key = "temperature"; value = "99.9" }
+Invoke-ApiTest -Name "Mock tmp_float = 99.9" -Method POST -Path "/api/testing/mock" -Body @{ key = "tmp_float"; value = "99.9" }
 Invoke-VariableAssertion -Name "Variables after mock" -Check {
     param($vars)
-    $t = $vars | Where-Object { $_.variable -eq "temperature" } | Select-Object -First 1
+    $t = $vars | Where-Object { $_.variable -eq "tmp_float" } | Select-Object -First 1
     return ($null -ne $t) -and ($t.isMocked -eq $true) -and ([math]::Abs([double]$t.value - 99.9) -lt 0.001)
 }
-Invoke-ApiTest -Name "Clear temperature mock" -Method POST -Path "/api/testing/mock/clear" -Body @{ key = "temperature" }
+Invoke-ApiTest -Name "Clear tmp_float mock" -Method POST -Path "/api/testing/mock/clear" -Body @{ key = "tmp_float" }
 Invoke-VariableAssertion -Name "Variables after clear" -Check {
     param($vars)
-    $t = $vars | Where-Object { $_.variable -eq "temperature" } | Select-Object -First 1
+    $t = $vars | Where-Object { $_.variable -eq "tmp_float" } | Select-Object -First 1
     return ($null -ne $t) -and ($t.isMocked -eq $false) -and ([math]::Abs([double]$t.value - 25.0) -lt 0.001)
 }
 
@@ -226,8 +242,12 @@ Invoke-ApiTest -Name "Override payload mode (read)" -Method GET -Path "/api/test
 Invoke-ApiTest -Name "Override payload mode on" -Method POST -Path "/api/testing/overrided-payload/mode" -Body @{ mode = $true }
 Invoke-ApiTest -Name "Override payload mode off" -Method POST -Path "/api/testing/overrided-payload/mode" -Body @{ mode = $false }
 Invoke-ApiTest -Name "Override payload file (read)" -Method GET -Path "/api/testing/overrided-payload" -ExpectedStatus @(200, 404)
-Invoke-ApiTest -Name "Override payload file (write)" -Method POST -Path "/api/testing/overrided-payload" -Body @{ temperature = 12.3 }
+Invoke-ApiTest -Name "Override payload file (write)" -Method POST -Path "/api/testing/overrided-payload" -Body @{ tmp_float = 12.3 }
 Invoke-ApiTest -Name "Override payload file (read after write)" -Method GET -Path "/api/testing/overrided-payload"
+
+# Временные объекты больше не нужны
+Invoke-ApiTest -Name "Delete temp float (smoke)" -Method POST -Path "/api/nocode/objects/delete" -Body @{ id = "tmp_float" }
+Invoke-ApiTest -Name "Delete temp bool (smoke)" -Method POST -Path "/api/nocode/objects/delete" -Body @{ id = "tmp_bool" }
 
 # 6. Transport (expected 503 when no integration server is configured)
 Invoke-ApiTest -Name "Transport send" -Method POST -Path "/api/transport/send" -Body @{ transport = "http" } -ExpectedStatus @(200, 503)
