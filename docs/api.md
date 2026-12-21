@@ -34,24 +34,59 @@
   "taskCount": 12,
   "chipRev": 2,
   "flashSize": 16777216,
-  "cpuFreqMHz": 240,
+  "cpuFreqMHz": 80,
   "deviceName": "DP_Project",
   "wifi": {
-    "connected": false,
-    "ssid": "",
-    "ip": "0.0.0.0",
-    "rssi": 0,
-    "apMode": true,
-    "apIp": "192.168.4.1"
+    "connected": true,
+    "ssid": "SNR-CPE-94F7",
+    "ip": "192.168.1.139",
+    "rssi": -44,
+    "apMode": false,
+    "apIp": "192.168.4.1",
+    "psMode": 1,
+    "psModeName": "min_modem",
+    "sleepRequested": true,
+    "txPowerDbm": "19.5",
+    "channel": 6
   },
   "battery": {
     "valid": true,
     "percent": 42,
-    "voltage": "3.87"
+    "voltage": "3.87",
+    "rawMv": 751,
+    "medianMv": 751,
+    "minMv": 750,
+    "maxMv": 751,
+    "samples": 16,
+    "multiplier": "5.1205",
+    "dividerOn": true
+  },
+  "oled": {
+    "asleep": true,
+    "oneCycle": false,
+    "otaProgress": false
   }
 }
 ```
 
+- Диагностика энергосбережения — блок `wifi`: `psMode` — фактический режим
+  Wi-Fi power save из драйвера (`esp_wifi_get_ps()`: `0` = `none`,
+  `1` = `min_modem`, `2` = `max_modem`, `-1` = ошибка вызова), `psModeName` — то же
+  строкой; `sleepRequested` — что запросила Arduino-обёртка
+  (`WiFi.getSleep() != WIFI_PS_NONE`). Значения расходятся, если `setSleep()`
+  вызван до `WiFi.mode(WIFI_STA)` — в arduino-esp32 2.0.17 это no-op; `psMode = 0`
+  при `sleepRequested = true` означает, что сон не применился. `txPowerDbm` —
+  мощность передатчика (`WiFi.getTxPower() / 4`, по умолчанию `19.5`), `channel` —
+  канал точки доступа.
+- `battery.dividerOn` — ключ делителя (`BAT_MEAS_EN_PIN`, GPIO37) сейчас `HIGH`:
+  делитель включён и потребляет микроамперы постоянно (в текущей прошивке ключ не
+  выключается между замерами).
+- `oled`: `asleep` — экран погашен по бездействию (`displayOffTimeoutMs`),
+  `oneCycle` — идёт показ одного цикла страниц по кнопке PRG, `otaProgress` — экран
+  занят прогрессом OTA.
+- По этим полям проверяется влияние настроек энергосбережения: A/B-опыты делаются
+  с одним изменением в `build_flags` за раз (`POWER_WIFI_MODEM_SLEEP`,
+  `POWER_CPU_FREQ_MHZ`) и сверкой `wifi.psMode` / `cpuFreqMHz` до и после.
 - `battery` — оценка заряда (`BatteryMonitor`): `valid` — измерение правдоподобно
   (`2.5…4.6 В`), `percent` — `0..100` (`-1` = нет данных), `voltage` — В строкой
   с двумя знаками (`null`, если данных нет). Опрос АЦП выполняет `oledTask`

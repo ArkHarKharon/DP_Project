@@ -65,6 +65,14 @@ void BatteryMonitor::begin() {
 #endif
 }
 
+bool BatteryMonitor::dividerEnabled() const {
+#if BAT_MEAS_EN_ENABLED
+    return digitalRead(BAT_MEAS_EN_PIN) == HIGH;
+#else
+    return false;   // пин включения не используется — состоянием не управляем
+#endif
+}
+
 void BatteryMonitor::update() {
     if (!_ready) begin();
 

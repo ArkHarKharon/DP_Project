@@ -4,6 +4,46 @@
 Проект создан из шаблона `DP_Template` **v1.1.0** (2026-10-28); история шаблона
 ведётся в его собственном репозитории и здесь не дублируется.
 
+## [0.4.2] — 2026-12-21
+
+### Добавлено
+- Диагностика энергосбережения в `GET /api/system/status`:
+  - `wifi.psMode` / `wifi.psModeName` — фактический режим Wi-Fi power save из
+    драйвера (`esp_wifi_get_ps()`: `0` = `none`, `1` = `min_modem`,
+    `2` = `max_modem`, `-1` = ошибка), `wifi.sleepRequested` — что запрошено из
+    Arduino (`WiFi.getSleep() != WIFI_PS_NONE`), `wifi.txPowerDbm` — мощность
+    передатчика (`WiFi.getTxPower() / 4`), `wifi.channel` — канал STA;
+  - `battery.dividerOn` — ключ делителя батареи (`BAT_MEAS_EN_PIN`, GPIO37)
+    сейчас `HIGH`;
+  - блок `oled`: `asleep` (экран погашен), `oneCycle` (идёт показ цикла по PRG),
+    `otaProgress` (экран занят прогрессом OTA).
+- `WiFiManager::powerSaveMode()` / `WiFiManager::powerSaveName()` — обёртки над
+  `esp_wifi_get_ps()`; `BatteryMonitor::dividerEnabled()`.
+- Serial после подключения к Wi-Fi:
+  `[WiFi] энергосбережение: ps=<код> (<имя>), TX=<дБм> dBm, канал <n>` — по этой
+  строке проверяются A/B по потреблению.
+- Комментарий в `WiFiManager::begin()`: в arduino-esp32 2.0.17 `setSleep()` до
+  `WiFi.mode(WIFI_STA)` — no-op (режим применяется в обработчике события
+  `STA_START`), поэтому `WIFI_PS_MAX_MODEM` нужно вызывать ПОСЛЕ `WiFi.mode()`.
+
+### Изменено
+- `docs/api.md`: пример ответа `/api/system/status` и описание новых полей.
+
+### Проверено
+- `npm run build` — версия `21.12.2026.19.58` (UI не менялся).
+- `pio run -e heltec_wifi_lora_32_V4` — `SUCCESS` 26.70 с
+  (`tmp/verify/build_apidiag_20261221.out.log`): Flash 1 161 205 Б (17.7 %),
+  RAM 50 956 Б (15.6 %).
+- `pio run -e heltec_wifi_lora_32_V4 -t buildfs` — `SUCCESS` 8.87 с
+  (`tmp/verify/buildfs_apidiag_20261221.out.log`); артефакты
+  `bin/12-2026/21-12-2026/Device_FW_21.12.2026.19.58.bin` (1 161 664 Б) и
+  `Device_FS_21.12.2026.19.58.bin` (3 538 944 Б).
+
+### Не проверено на железе
+- Новые поля `/api/system/status` и строка `[WiFi] энергосбережение` — нужна
+  прошивка (OTA) и снятие статуса.
+- Замер автономности (мультиметр/лог `battery.voltage`) не выполнялся.
+
 ## [0.4.1] — 2026-12-21
 
 ### Изменено

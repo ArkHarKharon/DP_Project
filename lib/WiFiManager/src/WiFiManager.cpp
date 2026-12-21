@@ -1,10 +1,26 @@
 #include "WiFiManager.hpp"
 #include "HttpServer.hpp"
 #include "BoardPins.hpp"
+#include <esp_wifi.h>
 
 WiFiManager& WiFiManager::instance() {
     static WiFiManager inst;
     return inst;
+}
+
+int WiFiManager::powerSaveMode() {
+    wifi_ps_type_t ps = WIFI_PS_NONE;
+    if (esp_wifi_get_ps(&ps) != ESP_OK) return -1;
+    return (int)ps;
+}
+
+const char* WiFiManager::powerSaveName(int ps) {
+    switch (ps) {
+        case WIFI_PS_NONE:      return "none";
+        case WIFI_PS_MIN_MODEM: return "min_modem";
+        case WIFI_PS_MAX_MODEM: return "max_modem";
+        default:                return "unknown";
+    }
 }
 
 void WiFiManager::begin() {
@@ -13,6 +29,14 @@ void WiFiManager::begin() {
     // Энергосбережение: Wi-Fi modem sleep (WIFI_PS_MIN_MODEM). Прежняя
     // строка принудительно выключала сон — радиомодуль потреблял десятки мА
     // постоянно. Цена включённого сна — +50…100 мс к отклику HTTP.
+    //
+    // Тонкость arduino-esp32 2.0.17 (WiFiGeneric.cpp::setSleep): esp_wifi_set_ps()
+    // вызывается только если режим уже STA, а при совпадении с _sleepEnabled
+    // (по умолчанию для ESP32-S3 — MIN_MODEM) setSleep() вообще ничего не делает.
+    // Сам режим применяется в обработчике события STA_START — поэтому строка
+    // здесь фактически no-op, а для MAX_MODEM вызов переносится ПОСЛЕ
+    // WiFi.mode(WIFI_STA). Фактическое состояние смотрит esp_wifi_get_ps()
+    // (WiFiManager::powerSaveMode(), поле wifi.psMode в /api/system/status).
     WiFi.setSleep(POWER_WIFI_MODEM_SLEEP != 0);
 
     if (cfg.ssid.isEmpty()) {
@@ -39,6 +63,12 @@ void WiFiManager::connectSTA() {
 
         if (WiFi.status() == WL_CONNECTED) {
             Serial.printf("[WiFi] OK, IP: %s\n", WiFi.localIP().toString().c_str());
+            // Диагностика энергосбережения в Serial: фактический режим power save
+            // драйвера, мощность передатчика и канал — по этой строке проверяются
+            // A/B по потреблению (одно изменение в build_flags за раз).
+            Serial.printf("[WiFi] энергосбережение: ps=%d (%s), TX=%.1f dBm, канал %d\n",
+                          powerSaveMode(), powerSaveName(powerSaveMode()),
+                          (double)WiFi.getTxPower() / 4.0, (int)WiFi.channel());
             HttpServer::instance().begin();
             return;
         }

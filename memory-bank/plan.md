@@ -89,6 +89,18 @@
     (`21.12.2026.19.42`), `pio run`, `buildfs` — `SUCCESS`. **Осталось на железе:**
     прошить и пройти сценарий (короткое нажатие, удержание, повторное нажатие,
     `displayOffTimeoutMs == 0`).
+24. [~] Энергопотребление (2026-12-21): автономность ~24 ч при батарее 3 Ач
+    (~125 мА) — уровень «Wi-Fi без power save». Сделано: диагностика в
+    `GET /api/system/status` (`wifi.psMode`/`psModeName`, `sleepRequested`,
+    `txPowerDbm`, `channel`, `battery.dividerOn`, `oled.*`) и лог
+    `[WiFi] энергосбережение` в Serial; сборки `npm run build`
+    (`21.12.2026.19.58`), `pio run`, `buildfs` — `SUCCESS`. **Осталось:** прошить
+    OTA, снять `wifi.psMode`, A/B `POWER_WIFI_MODEM_SLEEP=0|1` и
+    `displayOffTimeoutMs=0|30000`, замер мультиметром/логом `battery.voltage`.
+    Кандидаты: `WIFI_PS_MAX_MODEM` (вызов после `WiFi.mode(WIFI_STA)`),
+    `WiFi.setTxPower(8.5 dBm)`, перерисовка OLED только по изменению, делитель
+    батареи только на окно замера, `otaTask` 20→200 мс; если суток мало — расписание
+    Wi-Fi или DeepSleep (откат решения «устройство остаётся онлайн» — за пользователем).
 
 ## 2. Среднесрочные задачи
 

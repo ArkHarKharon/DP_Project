@@ -2,10 +2,12 @@
 #include "AppConfig.hpp"
 #include "WiFiManager.hpp"
 #include "BatteryMonitor.hpp"
+#include "OledManager.hpp"
 #include "ITransport.hpp"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -142,6 +144,16 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             wifi["apMode"]    = WiFi.getMode() == WIFI_AP;
             wifi["apIp"]      = WiFi.softAPIP().toString();
 
+            // Диагностика энергосбережения: фактический режим Wi-Fi power save из
+            // драйвера (esp_wifi_get_ps: 0 = NONE, 1 = MIN_MODEM, 2 = MAX_MODEM),
+            // что запрошено из Arduino-обёртки, мощность передатчика и канал.
+            const int ps = WiFiManager::powerSaveMode();
+            wifi["psMode"]         = ps;
+            wifi["psModeName"]     = WiFiManager::powerSaveName(ps);
+            wifi["sleepRequested"] = (WiFi.getSleep() != WIFI_PS_NONE);
+            wifi["txPowerDbm"]     = serialized(String(WiFi.getTxPower() / 4.0f, 1));
+            wifi["channel"]        = WiFi.channel();
+
             // Батарея: замер делает oledTask (BatteryMonitor::update), здесь
             // читается кэш — АЦП в async-обработчике не опрашивается.
             const BatteryMonitor& bat = BatteryMonitor::instance();
@@ -158,6 +170,15 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             battery["maxMv"]      = bat.maxMv();
             battery["samples"]    = bat.samples();
             battery["multiplier"] = serialized(String(BAT_ADC_MULTIPLIER, 4));
+            battery["dividerOn"]  = bat.dividerEnabled();   // ключ делителя (BAT_MEAS_EN_PIN) = HIGH
+
+            // Экран: погашен ли (энергосбережение), идёт ли цикл по кнопке PRG,
+            // занят ли прогрессом OTA — три состояния, влияющие на потребление.
+            const OledManager& oled = OledManager::instance();
+            JsonObject oledObj = doc["oled"].to<JsonObject>();
+            oledObj["asleep"]      = oled.isDisplayAsleep();
+            oledObj["oneCycle"]    = oled.oneCycleActive();
+            oledObj["otaProgress"] = oled.otaProgressActive();
 
             String out; serializeJson(doc, out);
             req->send(200, "application/json", out);

@@ -4,6 +4,26 @@
 
 ## 1. Текущий фокус
 
+**Рабочий срез на 2026-12-21 (вечер):** диагностика энергосбережения (прошивка 0.4.2).
+
+- Автономность ~24 ч при батарее 3 Ач ≈ 125 мА среднего тока — уровень «Wi-Fi без
+  power save». Причина-кандидат: в arduino-esp32 2.0.17 `WiFi.setSleep()` до
+  `WiFi.mode(WIFI_STA)` — no-op (`WiFiGeneric.cpp::setSleep`), режим применяется в
+  событии `STA_START` (для ESP32-S3 по умолчанию `MIN_MODEM`), а `WIFI_PS_MAX_MODEM`
+  нужно вызывать ПОСЛЕ `WiFi.mode()`; `WiFi.setTxPower()` требует запущенного STA/AP.
+- В `GET /api/system/status` добавлены: `wifi.psMode`/`psModeName`
+  (`esp_wifi_get_ps`), `wifi.sleepRequested`, `wifi.txPowerDbm`, `wifi.channel`,
+  `battery.dividerOn`, блок `oled` (`asleep`, `oneCycle`, `otaProgress`); в Serial
+  после подключения — `[WiFi] энергосбережение: ps=…, TX=… dBm, канал …`.
+- Живое устройство (2026-12-21): `cpuFreqMHz 80`, RSSI −44 dBm, `apMode false`,
+  `integrations` — один пустой сервер (трафика в эфир нет), `timeouts` в NVS без
+  `displayOffTimeoutMs` (действует дефолт 30 000 мс).
+- Сборки: `npm run build` (`21.12.2026.19.58`), `pio run` SUCCESS 26.70 с,
+  `buildfs` SUCCESS 8.87 с; артефакты
+  `bin/12-2026/21-12-2026/Device_FW|FS_21.12.2026.19.58.bin`.
+- **Не проверено на железе:** новые поля статуса (нужна прошивка по OTA), замер
+  автономности. Дальше — прошить, снять `wifi.psMode`, A/B `POWER_WIFI_MODEM_SLEEP=0|1`.
+
 **Рабочий срез на 2026-12-21:** карусель OLED по кнопке PRG (прошивка 0.4.1).
 
 - Короткое нажатие `BOOT_KEY` (PRG) → `OledManager::startOneCycle()`: экран
@@ -250,5 +270,14 @@
     системной и выключение экрана, удержание ≥ 0,8 с — IP/AP; сборки `pio run` и
     `buildfs` SUCCESS, на железе не проверено. Далее: прошить и пройти сценарий
     короткого нажатия, удержания и `displayOffTimeoutMs == 0`.
+
+16. [~] Энергопотребление / автономность (2026-12-21): автономность ~24 ч при
+    батарее 3 Ач (~125 мА) — гипотеза «Wi-Fi без power save». Добавлена диагностика
+    в `/api/system/status` (`wifi.psMode`, `txPowerDbm`, `battery.dividerOn`,
+    `oled.*`) и строка `[WiFi] энергосбережение` в Serial; собрано, на железе не
+    проверено. Далее: прошить OTA, снять `wifi.psMode`, A/B `POWER_WIFI_MODEM_SLEEP`;
+    кандидаты — `WIFI_PS_MAX_MODEM` (после `WiFi.mode()`), `WiFi.setTxPower`, отказ
+    от перерисовки OLED 20 раз/с, делитель батареи только на окно замера; если мало —
+    расписание Wi-Fi или DeepSleep (решение пользователя).
 
 Детали и статус проверок — `progress.md`; задачи — `plan.md`.

@@ -93,6 +93,11 @@ public:
     uint8_t  samples()  const { return _windowCount; }
     uint32_t windows()  const { return _windowTotal; }  // сколько окон посчитано
 
+    // Диагностика энергосбережения: ключ делителя (BAT_MEAS_EN_PIN) сейчас HIGH.
+    // Делитель, оставленный включённым между замерами, — постоянная утечка;
+    // фактическое состояние отдаётся в /api/system/status → battery.dividerOn.
+    bool dividerEnabled() const;
+
 private:
     BatteryMonitor() = default;
     BatteryMonitor(const BatteryMonitor&)            = delete;

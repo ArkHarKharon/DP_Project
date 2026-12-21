@@ -18,6 +18,15 @@ public:
 
     void checkAndReconnect();
 
+    // ---- Диагностика энергосбережения --------------------------------
+    // Фактический режим Wi-Fi power save из IDF (esp_wifi_get_ps):
+    // 0 = WIFI_PS_NONE, 1 = WIFI_PS_MIN_MODEM, 2 = WIFI_PS_MAX_MODEM; -1 — ошибка.
+    // WiFi.getSleep() отдаёт только запрошенное значение из Arduino-обёртки
+    // (setSleep до WiFi.mode() — тихий no-op), поэтому для проверки настроек
+    // нужен именно этот вызов: он читает состояние драйвера.
+    static int powerSaveMode();
+    static const char* powerSaveName(int ps);
+
 private:
     WiFiManager() = default;
 

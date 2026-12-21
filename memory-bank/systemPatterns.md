@@ -272,6 +272,19 @@ OLED на отдельной шине `Wire`, поэтому датчики и �
   modem sleep и держала радио на полном токе постоянно — заменена.
 - Цена modem sleep — +50…100 мс к отклику Wi-Fi; потребление до/после на железе
   ещё не измерялось.
+- Диагностика (2026-12-21): `WiFiManager::powerSaveMode()`/`powerSaveName()`
+  (обёртка над `esp_wifi_get_ps()`) → `GET /api/system/status` →
+  `wifi.psMode`/`psModeName`, `wifi.sleepRequested` (`WiFi.getSleep()`),
+  `wifi.txPowerDbm` (`getTxPower()/4`), `wifi.channel`; `battery.dividerOn` (ключ
+  делителя `BAT_MEAS_EN_PIN` = `HIGH`); блок `oled` (`asleep`, `oneCycle`,
+  `otaProgress`). В Serial после подключения — строка
+  `[WiFi] энергосбережение: ps=… (…), TX=… dBm, канал …`.
+- Ловушка arduino-esp32 2.0.17 (`WiFiGeneric.cpp::setSleep`): `esp_wifi_set_ps()`
+  вызывается только при уже активном STA, а при совпадении с `_sleepEnabled` (для
+  ESP32-S3 по умолчанию `MIN_MODEM`) вызов вообще no-op; сам режим применяется в
+  обработчике `ARDUINO_EVENT_WIFI_STA_START`. Поэтому `WiFi.setSleep(WIFI_PS_MAX_MODEM)`
+  — только ПОСЛЕ `WiFi.mode(WIFI_STA)`, а `WiFi.setTxPower()` (требует запущенного
+  STA/AP) — после подключения; до этого вызовы молча возвращают `false`/no-op.
 
 ## 13. OTA (2026-12-17)
 
