@@ -5,7 +5,8 @@
 //  BatteryMonitor — контроль напряжения батареи (1S Li-ion/LiPo)     //
 //                                                                    //
 //  Heltec V4 (variant Meshtastic): ADC GPIO1, ключ делителя GPIO37    //
-//  = HIGH, множитель 4.9 × 1.045, аттенюация ADC_2_5db.               //
+//  = HIGH, множитель 4.9 (поправка 1.045 убрана 2026-12-21),          //
+//  аттенюация ADC_2_5db.                                              //
 //                                                                    //
 //  Замер — окном: один отсчёт раз в BAT_SAMPLE_STEP_MS, окно из       //
 //  BAT_WINDOW_SAMPLES отсчётов (16 × 200 мс ≈ 3.2 с) → медиана (её не //
@@ -14,7 +15,7 @@
 //  вызывается из oledTask каждые 50 мс — задача не блокируется.       //
 //                                                                    //
 //  Значения по умолчанию переопределяются build_flags:               //
-//    -D BAT_ADC_PIN=1 -D BAT_ADC_MULTIPLIER=5.1205f                   //
+//    -D BAT_ADC_PIN=1 -D BAT_ADC_MULTIPLIER=4.9f                      //
 //    -D BAT_ADC_ATTEN=ADC_11db -D BAT_MEAS_EN_ENABLED=0               //
 //  Если на плате делитель подключён постоянно или GPIO37 занят —     //
 //  поставьте BAT_MEAS_EN_ENABLED=0.                                  //
@@ -27,9 +28,12 @@
 #define BAT_ADC_PIN              1
 #endif
 #ifndef BAT_ADC_MULTIPLIER
-// 4.9 из примера Heltec × 1.045 (поправка на резистивный делитель) — как в
-// variant Meshtastic для Heltec V4: ADC_MULTIPLIER 4.9 * 1.045.
-#define BAT_ADC_MULTIPLIER       5.1205f
+// Делитель батареи Heltec V4 = 4.9 (эталон: meshtastic variants/esp32s3/heltec_v4,
+// там ADC_MULTIPLIER 4.9 * 1.045 — поправка нужна их собственному пути чтения).
+// Замер 2026-12-21: мультиметр 3.62 В против 3.73 В на устройстве с множителем
+// 5.1205 (медиана АЦП 729 мВ) → эффективное отношение 4.96; поправка 1.045
+// завышала показания на ~3 % и убрана. 4.9 × 0.7295 = 3.575 В (−1.2 % к мультиметру).
+#define BAT_ADC_MULTIPLIER       4.9f
 #endif
 #ifndef BAT_ADC_ATTEN
 // 2.5 dB: делитель высокоомный, меньшее ослабление точнее (Meshtastic V4).

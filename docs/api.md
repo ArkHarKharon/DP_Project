@@ -58,7 +58,7 @@
     "minMv": 750,
     "maxMv": 751,
     "samples": 16,
-    "multiplier": "5.1205",
+    "multiplier": "4.9000",
     "dividerOn": true
   },
   "oled": {
