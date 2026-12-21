@@ -150,7 +150,7 @@
 - Проверьте Serial: `[BatteryMonitor] ADC GPIO1 ×5.12, делитель включается GPIO37=HIGH`
   и сообщение `нет данных (Vbat=… V, медиана … мВ, окно …)`.
 - Параметры взяты из variant Meshtastic `heltec_v4`: `ADC GPIO1`, `ADC_CTRL 37`
-  (`HIGH`), множитель `4.9`, аттенюация `ADC_2_5db`; переопределяются
+  (`HIGH`), множитель `4.96`, аттенюация `ADC_2_5db`; переопределяются
   build-флагами `-D BAT_ADC_PIN`, `-D BAT_ADC_MULTIPLIER`, `-D BAT_ADC_ATTEN`,
   `-D BAT_MEAS_EN_PIN`, `-D BAT_MEAS_EN_ENABLED=0`.
 - Процент оценочный: под нагрузкой Wi-Fi напряжение проседает, у заряженной
