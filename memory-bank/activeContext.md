@@ -71,6 +71,10 @@
   `objects` → только `light1`, `variables` → одна `illuminance` (58.33 lx),
   `index.html` с `placeholder`, `bundle.js` побайтово равен локальному,
   `timeouts.displayOffTimeoutMs 30000`, `oled.asleep true` на 47 с.
+- **0.4.10 (2026-12-21):** `scripts/power_log.py` — опрос `GET /api/system/status`
+  (+ variables) с интервалом, CSV + XLSX (листы «Данные»/«Сводка», оценка тока по
+  OCV и `--capacity`); `docs/development.md` §3. Проверено `--once` и коротким
+  прогоном (4 точки); длительный сбор не запускался.
 - **Не проверено:** ток после возврата 30 с и гашения FEM (замер тока без
   разборки батареи не сделать — коннектор припаян); GPIO7 = 0 В после 0.4.7
   (мультиметром не смотрели); клик по «Питанию» и история в браузере.

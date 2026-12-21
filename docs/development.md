@@ -162,6 +162,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 
 Если патчи не применяются — удалите `.pio/libdeps` и пересоберите проект.
 
+Отдельные утилиты (в `extra_scripts` не входят):
+
+- `scripts/power_log.py` — сбор датапоинтов питания в CSV и XLSX: опрашивает
+  `GET /api/system/status` (и `/api/nocode/variables`) с интервалом `--interval`
+  (по умолчанию 60 с), CSV дописывается сразу (utf-8-sig, `;`), XLSX
+  перезаписывается каждые `--xlsx-every` точек и при выходе. Лист «Сводка»:
+  длительность, ΔV, наклон В/ч, заряд по OCV-кривой и оценка тока при
+  `--capacity` (по умолчанию 3 А·ч). `--once` — один замер, `Ctrl+C` — стоп.
+  Нужен пакет `xlsxwriter` (без него пишется только CSV). Пример:
+  `python scripts/power_log.py --interval 60 --out tmp/power_log`.
+
 ## 4. Версионирование и артефакты
 
 - Версия шаблона фиксируется в `CHANGELOG.md` (текущая — `1.1.0`).
