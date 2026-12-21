@@ -7,6 +7,7 @@
 *.zip
 /frontend/node_modules
 *.rar
+__pycache__/
 /scripts/patches/__pycache__
 
 # Ignore generated web assets but keep configuration files
