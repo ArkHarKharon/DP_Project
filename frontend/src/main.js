@@ -541,6 +541,227 @@ async function waitForReboot() {
 }
 
 // ------------------------------------------------------------------
+//  Вкладка «Питание»: батарея, энергосбережение, история в браузере
+//
+//  Данные — только из GET /api/system/status. Ток устройство не
+//  измеряет: показываются напряжение/процент (оценка по делителю),
+//  состояния энергосбережения и сырой JSON статуса. Автообновление
+//  раз в 10 с держит Wi-Fi в работе и само расходует батарею —
+//  по умолчанию выключено, при уходе с вкладки гаснет.
+// ------------------------------------------------------------------
+
+const POWER_HISTORY_KEY = 'dp_power_history_v1';
+const POWER_HISTORY_MAX = 500;             // точек в localStorage (≈ 8 ч при 1 точке/мин)
+const POWER_HISTORY_MIN_GAP_MS = 60000;
+const POWER_AUTO_REFRESH_MS = 10000;
+
+let powerAutoTimer = null;
+
+function readPowerHistory() {
+    try {
+        const list = JSON.parse(localStorage.getItem(POWER_HISTORY_KEY) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch { return []; }
+}
+
+function writePowerHistory(list) {
+    try { localStorage.setItem(POWER_HISTORY_KEY, JSON.stringify(list)); } catch { /* квота или запрет */ }
+}
+
+// Точка истории: не чаще раза в минуту, иначе автообновление забивает график.
+function appendPowerHistory(voltage, percent) {
+    const v = Number(voltage);
+    if (voltage === null || voltage === undefined || !isFinite(v)) return;
+    const list = readPowerHistory();
+    const now = Date.now();
+    const last = list[list.length - 1];
+    if (last && now - last.t < POWER_HISTORY_MIN_GAP_MS) return;
+    list.push({ t: now, v, p: (typeof percent === 'number') ? percent : -1 });
+    while (list.length > POWER_HISTORY_MAX) list.shift();
+    writePowerHistory(list);
+}
+
+function powerText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+// График напряжения: canvas без библиотек (chart-пакетов в сборке нет).
+function drawPowerChart(list) {
+    const canvas = document.getElementById('powerChart');
+    const legend = document.getElementById('powerChartLegend');
+    if (!canvas) return;
+
+    const points = (Array.isArray(list) ? list : []).filter(p => p && p.t && isFinite(Number(p.v)));
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || 600;
+    const cssH = 180;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    if (points.length === 0) {
+        if (legend) legend.textContent = '— нет данных —';
+        return;
+    }
+
+    const padL = 46, padR = 10, padT = 10, padB = 22;
+    const plotW = Math.max(10, cssW - padL - padR);
+    const plotH = Math.max(10, cssH - padT - padB);
+
+    const volts = points.map(p => Number(p.v));
+    let vMin = Math.min(...volts);
+    let vMax = Math.max(...volts);
+    if (vMax - vMin < 0.05) { vMin -= 0.025; vMax += 0.025; }   // плоский график не вырождается
+    const tMin = points[0].t;
+    const tMax = points[points.length - 1].t;
+    const tSpan = Math.max(1, tMax - tMin);
+
+    const xOf = (t) => padL + (points.length > 1 ? ((t - tMin) / tSpan) * plotW : plotW / 2);
+    const yOf = (v) => padT + (1 - (v - vMin) / (vMax - vMin)) * plotH;
+
+    ctx.font = '11px Arial, sans-serif';
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#e0e0e0';
+    ctx.fillStyle = '#888';
+    for (let i = 0; i <= 2; i++) {
+        const v = vMin + ((vMax - vMin) * i) / 2;
+        const y = yOf(v);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillText(`${v.toFixed(2)} В`, 4, y + 4);
+    }
+
+    ctx.strokeStyle = '#3498db';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    points.forEach((p, i) => {
+        const x = xOf(p.t), y = yOf(Number(p.v));
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    ctx.fillStyle = '#2c3e50';
+    points.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(xOf(p.t), yOf(Number(p.v)), 2.5, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    const fmt = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    ctx.fillStyle = '#888';
+    ctx.fillText(fmt(tMin), padL, cssH - 6);
+    const lastLabel = fmt(tMax);
+    ctx.fillText(lastLabel, padL + plotW - ctx.measureText(lastLabel).width, cssH - 6);
+
+    if (legend) {
+        const spanMin = Math.round((tMax - tMin) / 60000);
+        const span = (spanMin < 60) ? `${spanMin} мин` : `${(spanMin / 60).toFixed(1)} ч`;
+        legend.textContent = `точек: ${points.length}, ` +
+            `${Math.min(...volts).toFixed(2)}…${Math.max(...volts).toFixed(2)} В, за ${span}`;
+    }
+}
+
+function renderPowerInfo(data) {
+    const bat = data.battery || {};
+    const wifi = data.wifi || {};
+    const oled = data.oled || {};
+
+    const raw = document.getElementById('powerRawJson');
+    if (raw) raw.textContent = JSON.stringify(data, null, 2);
+
+    // --- Батарея ---
+    const valid = bat.valid === true;
+    const percent = (typeof bat.percent === 'number') ? bat.percent : -1;
+    powerText('powerBatteryVoltage', valid ? `${bat.voltage} В` : '— нет данных');
+    powerText('powerBatteryPercent', percent >= 0 ? `${percent} %` : '—');
+    powerText('powerBatteryValid', valid ? 'да' : 'нет (проверьте multiplier и dividerOn)');
+    powerText('powerBatteryRaw', bat.rawMv !== undefined ? `${bat.rawMv} мВ` : '—');
+    powerText('powerBatteryMedian', bat.medianMv !== undefined ? `${bat.medianMv} мВ` : '—');
+    powerText('powerBatteryWindow',
+        (bat.minMv !== undefined && bat.maxMv !== undefined) ? `${bat.minMv}…${bat.maxMv} мВ` : '—');
+    powerText('powerBatterySamples', bat.samples !== undefined ? String(bat.samples) : '—');
+    powerText('powerBatteryMultiplier', bat.multiplier !== undefined ? `×${bat.multiplier}` : '—');
+    powerText('powerBatteryDivider', bat.dividerOn === undefined ? '—'
+        : (bat.dividerOn ? 'включён (HIGH)' : 'выключен (LOW)'));
+
+    const bar = document.getElementById('powerBatteryBar');
+    if (bar) {
+        const pct = Math.max(0, Math.min(100, percent));
+        bar.style.width = `${pct}%`;
+        bar.style.background = pct >= 50 ? '#27ae60' : (pct >= 20 ? '#b7791f' : '#c0392b');
+    }
+
+    // --- Энергосбережение: поля появились в прошивке 0.4.2 ---
+    powerText('powerPsMode', wifi.psModeName !== undefined
+        ? `${wifi.psModeName} (${wifi.psMode})`
+        : '— (нужна прошивка 0.4.2+)');
+    powerText('powerSleepRequested',
+        wifi.sleepRequested === undefined ? '—' : (wifi.sleepRequested ? 'да' : 'нет'));
+    powerText('powerTxPower', wifi.txPowerDbm !== undefined ? `${wifi.txPowerDbm} dBm` : '—');
+    powerText('powerRssi', wifi.rssi !== undefined ? `${wifi.rssi} dBm` : '—');
+    powerText('powerChannel', wifi.channel !== undefined ? `${wifi.channel}` : '—');
+
+    const oledParts = [];
+    if (oled.asleep !== undefined) oledParts.push(oled.asleep ? 'погашен' : 'включён');
+    if (oled.oneCycle) oledParts.push('цикл PRG');
+    if (oled.otaProgress) oledParts.push('прогресс OTA');
+    powerText('powerOled', oledParts.length ? oledParts.join(', ') : '— (нужна прошивка 0.4.2+)');
+
+    powerText('powerCpu', data.cpuFreqMHz !== undefined ? `${data.cpuFreqMHz} МГц` : '—');
+
+    // Отключение экрана редактируется на вкладке «Задержки» — здесь только
+    // текущее значение из её формы (единственный источник истины остаётся там).
+    const displayOffEl = document.getElementById('powerDisplayOff');
+    if (displayOffEl) {
+        const rawMs = document.getElementById('displayOffTimeoutMs')?.value;
+        const ms = Number(rawMs);
+        displayOffEl.textContent =
+            (rawMs === undefined || rawMs === '' || isNaN(ms)) ? '— (в NVS не сохранено, действует значение прошивки)'
+                : ms > 0 ? `${ms} мс (${Math.round(ms / 1000)} с) — вкладка «Задержки»`
+                         : '0 — экран горит всегда';
+    }
+}
+
+async function loadPowerInfo() {
+    try {
+        const response = await fetch(ENDPOINTS.status, { cache: 'no-store' });
+        if (!response.ok) {
+            showStatus(`Статус недоступен: HTTP ${response.status}`, true);
+            return;
+        }
+        const data = await response.json();
+        renderPowerInfo(data);
+        if (data.battery && data.battery.valid) {
+            appendPowerHistory(data.battery.voltage, data.battery.percent);
+        }
+        drawPowerChart(readPowerHistory());
+    } catch (e) {
+        console.error('loadPowerInfo error:', e);
+        showStatus('Устройство не ответило на запрос статуса.', true);
+    }
+}
+
+function setPowerAutoRefresh(enabled) {
+    const box = document.getElementById('powerAutoRefresh');
+    if (box) box.checked = enabled;
+    if (powerAutoTimer) { clearInterval(powerAutoTimer); powerAutoTimer = null; }
+    if (enabled) powerAutoTimer = setInterval(loadPowerInfo, POWER_AUTO_REFRESH_MS);
+}
+
+// Уход с вкладки выключает автообновление: иначе оно само ест батарею.
+function stopPowerAutoRefresh() {
+    if (!powerAutoTimer) return;
+    setPowerAutoRefresh(false);
+    showStatus('Автообновление вкладки «Питание» выключено.');
+}
+
+// ------------------------------------------------------------------
 //  Инициализация приложения
 // ------------------------------------------------------------------
 
@@ -604,6 +825,19 @@ document.getElementById('refreshVariablesBtn')?.addEventListener('click', refres
 document.getElementById('otaFwUpload')?.addEventListener('click', () => uploadOta('fw'));
 document.getElementById('otaFsUpload')?.addEventListener('click', () => uploadOta('fs'));
 
+// Вкладка «Питание»
+document.getElementById('powerRefreshBtn')?.addEventListener('click', loadPowerInfo);
+document.getElementById('powerAutoRefresh')?.addEventListener('change', (e) => {
+    setPowerAutoRefresh(e.target.checked);
+    if (e.target.checked) loadPowerInfo();
+});
+document.getElementById('powerHistoryClearBtn')?.addEventListener('click', () => {
+    writePowerHistory([]);
+    drawPowerChart([]);
+    showStatus('История батареи очищена.');
+});
+window.addEventListener('resize', () => drawPowerChart(readPowerHistory()));
+
 // Обработка навигации
 document.querySelectorAll('.menu-item').forEach(item => {
     item.addEventListener('click', () => {
@@ -614,6 +848,9 @@ document.querySelectorAll('.menu-item').forEach(item => {
         if (tab) tab.classList.add('active');
         if (item.dataset.tab === 'variables') loadVariables();
         if (item.dataset.tab === 'update') loadOtaInfo();
+        if (item.dataset.tab === 'power') loadPowerInfo();
+        // Уход с «Питания» гасит автообновление — иначе оно расходует батарею.
+        if (item.dataset.tab !== 'power') stopPowerAutoRefresh();
     });
 });
 

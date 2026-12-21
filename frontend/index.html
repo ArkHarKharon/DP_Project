@@ -24,6 +24,7 @@
         <h2>МЕНЮ</h2>
         <div class="menu-item active" data-tab="wifi">Wi-Fi</div>
         <div class="menu-item" data-tab="timeouts">Задержки</div>
+        <div class="menu-item" data-tab="power">Питание</div>
         <div class="menu-item" data-tab="integrations">Интеграции</div>
         <div class="menu-item" data-tab="objects">Объекты</div>
         <div class="menu-item" data-tab="general">Общее</div>
@@ -71,6 +72,78 @@
                     <input type="number" id="displayOffTimeoutMs" name="displayOffTimeoutMs" min="0" step="1000">
                 </div>
             </form>
+        </div>
+
+        <div class="tab-content" id="power">
+            <div class="tab-head">
+                <h1>Питание</h1>
+                <div class="power-controls">
+                    <label title="Опрашивать устройство раз в 10 с — само расходует батарею">
+                        <input type="checkbox" id="powerAutoRefresh"> автообновление 10 с
+                    </label>
+                    <button type="button" id="powerRefreshBtn" class="refresh-btn"
+                            title="Запросить у устройства свежий статус">↻ Обновить</button>
+                </div>
+            </div>
+            <p class="hint">
+                Данные из <code>GET /api/system/status</code>. Ток устройство не измеряет, поэтому
+                «мА» здесь нет: только напряжение батареи (оценка по делителю, окно 3,2 с) и
+                состояния энергосбережения. Автообновление держит Wi-Fi в работе и
+                <b>само расходует батарею</b> — включайте на время наблюдения; при уходе с
+                вкладки оно выключается.
+            </p>
+
+            <div class="power-grid">
+                <section class="power-card">
+                    <h2>Батарея</h2>
+                    <div class="power-value" id="powerBatteryVoltage">—</div>
+                    <div class="power-bar"><div class="power-bar-fill" id="powerBatteryBar"></div></div>
+                    <table class="power-table">
+                        <tbody>
+                        <tr><th>Заряд</th><td id="powerBatteryPercent">—</td></tr>
+                        <tr><th>Достоверность</th><td id="powerBatteryValid">—</td></tr>
+                        <tr><th>Последний отсчёт</th><td id="powerBatteryRaw">—</td></tr>
+                        <tr><th>Медиана окна</th><td id="powerBatteryMedian">—</td></tr>
+                        <tr><th>Окно (min…max)</th><td id="powerBatteryWindow">—</td></tr>
+                        <tr><th>Отсчётов в окне</th><td id="powerBatterySamples">—</td></tr>
+                        <tr><th>Множитель делителя</th><td id="powerBatteryMultiplier">—</td></tr>
+                        <tr><th>Ключ делителя</th><td id="powerBatteryDivider">—</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="power-card">
+                    <h2>Энергосбережение</h2>
+                    <table class="power-table">
+                        <tbody>
+                        <tr><th>Wi-Fi power save (факт)</th><td id="powerPsMode">—</td></tr>
+                        <tr><th>Wi-Fi power save (запрошено)</th><td id="powerSleepRequested">—</td></tr>
+                        <tr><th>TX мощность</th><td id="powerTxPower">—</td></tr>
+                        <tr><th>RSSI</th><td id="powerRssi">—</td></tr>
+                        <tr><th>Канал</th><td id="powerChannel">—</td></tr>
+                        <tr><th>Экран</th><td id="powerOled">—</td></tr>
+                        <tr><th>CPU</th><td id="powerCpu">—</td></tr>
+                        <tr><th>Отключение экрана</th><td id="powerDisplayOff">—</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+
+            <h2>История батареи (этот браузер)</h2>
+            <p class="hint">
+                Точки пишутся в <code>localStorage</code> браузера при каждом обновлении (не на
+                устройстве), не чаще раза в минуту, до 500 последних измерений.
+            </p>
+            <div class="power-chart-wrap">
+                <canvas id="powerChart" height="180"></canvas>
+            </div>
+            <div class="power-chart-legend" id="powerChartLegend">— нет данных —</div>
+            <button type="button" id="powerHistoryClearBtn" class="refresh-btn">Очистить историю</button>
+
+            <details class="power-raw">
+                <summary>Сырой JSON статуса</summary>
+                <pre id="powerRawJson">—</pre>
+            </details>
         </div>
 
         <div class="tab-content" id="integrations">
