@@ -166,12 +166,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_measure.ps1
 
 - `scripts/power_log.py` — сбор датапоинтов питания в CSV и XLSX: опрашивает
   `GET /api/system/status` (и `/api/nocode/variables`) с интервалом `--interval`
-  (по умолчанию 60 с), CSV дописывается сразу (utf-8-sig, `;`), XLSX
-  перезаписывается каждые `--xlsx-every` точек и при выходе. Лист «Сводка»:
-  длительность, ΔV, наклон В/ч, заряд по OCV-кривой и оценка тока при
-  `--capacity` (по умолчанию 3 А·ч). `--once` — один замер, `Ctrl+C` — стоп.
-  Нужен пакет `xlsxwriter` (без него пишется только CSV). Пример:
-  `python scripts/power_log.py --interval 60 --out tmp/power_log`.
+  (по умолчанию 60 с). CSV дописывается сразу (utf-8-sig, `;`, дробные с запятой
+  `--csv-decimal comma` — иначе русский Excel читает «4.1»/«3.6» как даты;
+  `--csv-decimal dot` — для машинного разбора). XLSX перезаписывается после
+  каждой точки (`--xlsx-every`, по умолчанию 1) — числа в нём типизированы, его
+  и лучше открывать в Excel. Лист «Сводка»: длительность, ΔV, наклон В/ч, заряд
+  по OCV-кривой и оценка тока при `--capacity` (по умолчанию 3 А·ч). `--once` —
+  один замер, `Ctrl+C` — стоп. Нужен пакет `xlsxwriter` (без него пишется только
+  CSV). Пример: `python scripts/power_log.py --interval 60 --out tmp/power_log`.
 
 ## 4. Версионирование и артефакты
 

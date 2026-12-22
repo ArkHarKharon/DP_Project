@@ -149,22 +149,41 @@ def make_row(status, variables):
     }
 
 
-def _cell(value):
-    """Значение для CSV: bool → «да/нет», None → пусто, число — как есть."""
+def _cell(value, decimal=","):
+    """Значение для CSV: bool → «да/нет», None → пусто, float → с разделителем.
+
+    Дробные по умолчанию пишутся с десятичной запятой: русский Excel иначе
+    принимает «4.1», «4.10», «3.6» за даты (дд.мм) и портит колонку напряжения.
+    """
     if value is None:
         return ""
     if isinstance(value, bool):
         return "да" if value else "нет"
+    if isinstance(value, float):
+        text = f"{value:g}"
+        return text.replace(".", decimal) if decimal != "." else text
     return value
 
 
-def append_csv(path, row, new_file):
-    """Дописать строку в CSV (utf-8-sig и «;», чтобы Excel сразу видел кириллицу)."""
+def append_csv(path, row, new_file, decimal=","):
+    """Дописать строку в CSV (utf-8-sig, «;» — Excel видит кириллицу).
+
+    decimal=',' — для Excel (русская локаль), decimal='.' — для машинного разбора.
+    """
     with open(path, "a", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f, delimiter=";")
         if new_file:
             writer.writerow([title for _, title in COLUMNS])
-        writer.writerow([_cell(row.get(key)) for key, _ in COLUMNS])
+        writer.writerow([_cell(row.get(key), decimal) for key, _ in COLUMNS])
+
+
+def safe_write_xlsx(path, rows, capacity_ah):
+    """write_xlsx, но занятый файл (открыт в Excel) не роняет сбор."""
+    try:
+        return write_xlsx(path, rows, capacity_ah)
+    except PermissionError:
+        print(f"  XLSX занят (открыт в Excel?) — пропускаю перезапись: {path}")
+        return False
 
 
 def summarize(rows, capacity_ah):
@@ -247,9 +266,13 @@ def main():
     ap.add_argument("--interval", type=float, default=60.0, help="период опроса, с (по умолчанию 60)")
     ap.add_argument("--out", default=os.path.join("tmp", "power_log"), help="каталог для файлов")
     ap.add_argument("--capacity", type=float, default=3.0, help="ёмкость банки, А·ч (оценка тока)")
-    ap.add_argument("--xlsx-every", type=int, default=30, help="перезаписывать XLSX каждые N точек")
+    ap.add_argument("--xlsx-every", type=int, default=1,
+                    help="перезаписывать XLSX каждые N точек (по умолчанию 1 — после каждой)")
+    ap.add_argument("--csv-decimal", choices=["comma", "dot"], default="comma",
+                    help="разделитель дробной части в CSV: comma (Excel, по умолчанию) или dot")
     ap.add_argument("--once", action="store_true", help="один опрос и выход")
     args = ap.parse_args()
+    decimal = "," if args.csv_decimal == "comma" else "."
 
     os.makedirs(args.out, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -267,14 +290,17 @@ def main():
                 status = fetch_status(args.host)
                 row = make_row(status, fetch_variables(args.host))
                 rows.append(row)
-                append_csv(csv_path, row, new_file=(len(rows) == 1))
+                try:
+                    append_csv(csv_path, row, new_file=(len(rows) == 1), decimal=decimal)
+                except PermissionError:
+                    print("  CSV занят (открыт в Excel?) — точка не записана в CSV")
                 v, p = row["voltage_v"], row["percent"]
                 print(f"[{row['timestamp']}] "
                       f"{'—' if v is None else f'{v:.2f} В'} / {'—' if p is None else f'{p} %'}"
                       f" (медиана {row['median_mv']} мВ, экран "
                       f"{'спит' if row['oled_asleep'] else 'горит'})")
                 if len(rows) % max(1, args.xlsx_every) == 0 or args.once:
-                    write_xlsx(xlsx_path, rows, args.capacity)
+                    safe_write_xlsx(xlsx_path, rows, args.capacity)
             except Exception as exc:             # noqa: BLE001 — лог и продолжаем
                 print(f"ошибка опроса: {exc}")
             if args.once:
@@ -283,7 +309,7 @@ def main():
     except KeyboardInterrupt:
         print("\nостановлено пользователем")
     finally:
-        if rows and write_xlsx(xlsx_path, rows, args.capacity):
+        if rows and safe_write_xlsx(xlsx_path, rows, args.capacity):
             print(f"точек: {len(rows)}; XLSX обновлён: {xlsx_path}")
     return 0
 
