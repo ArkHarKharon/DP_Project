@@ -159,13 +159,17 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 
 | Мера | Где | Управление |
 |---|---|---|
-| Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM`) | `WiFiManager::begin()` — `WiFi.setSleep(true)` | build-флаг `POWER_WIFI_MODEM_SLEEP=0` отключает |
+| Wi-Fi modem sleep (`WIFI_PS_MIN_MODEM` по умолчанию) | `WiFiManager::begin()` + `connectSTA()` (`setSleep` после `WiFi.mode`) | `POWER_WIFI_MODEM_SLEEP=0` отключает; `POWER_WIFI_PS_MODE`: 1 = MIN_MODEM, 2 = MAX_MODEM (сон до DTIM), 0 = NONE |
 | CPU 80 МГц вместо 240 | `setup()` — `setCpuFrequencyMhz()` | build-флаг `POWER_CPU_FREQ_MHZ=240` возвращает 240 (0 — не трогать) |
 | Авто-выключение OLED по бездействию | `OledManager::updateDisplay()` → `sleepDisplay()` | конфиг `timeouts.displayOffTimeoutMs` (0 — экран горит всегда), будит нажатие `BOOT_KEY`; PRG запускает один цикл страниц (`startOneCycle()`) и гасит экран после последней |
 | LoRa FEM выключен (GC1109 / KCT8103L) | `setup()` — GPIO7/2/46 = `LOW` (EN LDO, CSD, CPS) | build-флаг `POWER_LORA_FEM_OFF=0` отключает; пины — `LORA_FEM_PIN_*` |
 
 - Флаги `POWER_*` определены в `lib/BoardPins/include/BoardPins.hpp` (значения по
   умолчанию) и продублированы в `platformio.ini` (`build_flags`).
+- `POWER_WIFI_PS_MODE` (0/1/2 = `NONE` / `MIN_MODEM` / `MAX_MODEM`) применяется в
+  `WiFiManager::connectSTA()` **после** `WiFi.mode(WIFI_STA)` — до этого
+  `WiFi.setSleep(wifi_ps_type_t)` в arduino-esp32 2.0.17 ничего не делает.
+  `MAX_MODEM` просыпается только на DTIM-маяки (экономнее, если DTIM > 1).
 - Цена modem sleep — задержка отклика Wi-Fi +50…100 мс (для опроса датчиков и
   веб-интерфейса некритично). `WiFi.setSleep(false)` (прежнее поведение)
   возвращает максимальную отзывчивость и максимальный ток.

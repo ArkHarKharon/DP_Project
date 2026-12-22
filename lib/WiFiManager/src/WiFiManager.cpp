@@ -53,6 +53,15 @@ void WiFiManager::connectSTA() {
     Serial.printf("[WiFi] Подключение к '%s'...\n", cfg.ssid.c_str());
     WiFi.mode(WIFI_STA);
 
+    // POWER_WIFI_PS_MODE (BoardPins.hpp): 1 = MIN_MODEM (по умолчанию),
+    // 2 = MAX_MODEM (сон до DTIM-маяка), 0 = NONE. Вызов строго ПОСЛЕ
+    // WiFi.mode(): до этого setSleep(wifi_ps_type_t) не применяется.
+#if POWER_WIFI_PS_MODE == 2
+    WiFi.setSleep(WIFI_PS_MAX_MODEM);
+#elif POWER_WIFI_PS_MODE == 0
+    WiFi.setSleep(WIFI_PS_NONE);
+#endif
+
     for (int attempt = 1; attempt <= MAX_RETRY; ++attempt) {
         Serial.printf("[WiFi] Попытка %d/%d\n", attempt, MAX_RETRY);
         WiFi.begin(cfg.ssid.c_str(), cfg.password.c_str());

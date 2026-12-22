@@ -61,6 +61,17 @@
   #define POWER_WIFI_MODEM_SLEEP 1
 #endif
 
+// Режим Wi-Fi power save (действует при POWER_WIFI_MODEM_SLEEP=1):
+//   1 — WIFI_PS_MIN_MODEM (по умолчанию): просыпается на каждый маяк;
+//   2 — WIFI_PS_MAX_MODEM: только на DTIM-маяки (экономнее, если DTIM > 1);
+//   0 — WIFI_PS_NONE: не экономить.
+// Вызывается в WiFiManager::connectSTA() ПОСЛЕ WiFi.mode(WIFI_STA): до этого
+// setSleep() в arduino-esp32 2.0.17 не применяется (см. комментарий в begin()).
+// Фактический режим — /api/system/status → wifi.psMode / psModeName.
+#ifndef POWER_WIFI_PS_MODE
+  #define POWER_WIFI_PS_MODE 1
+#endif
+
 // Частота CPU после старта, МГц. 80 вместо 240 — минус ~15…25 мА в простое;
 // Wi-Fi, AsyncTCP и задачи проекта на 80 МГц работают. 0 — не трогать.
 // Отключить: -D POWER_CPU_FREQ_MHZ=240
