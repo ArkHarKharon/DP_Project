@@ -36,6 +36,15 @@
   "flashSize": 16777216,
   "cpuFreqMHz": 80,
   "deviceName": "DP_Project",
+  "heapSize": 351460,
+  "psramSize": 0,
+  "psramFree": 0,
+  "sketchSize": 1162880,
+  "freeSketchSpace": 6553600,
+  "fs": {
+    "usedBytes": 98304,
+    "totalBytes": 3538944
+  },
   "wifi": {
     "connected": true,
     "ssid": "SNR-CPE-94F7",
@@ -69,6 +78,15 @@
 }
 ```
 
+- Память (2026-12-27): `heapSize` — весь heap (`ESP.getHeapSize()`), `freeHeap` /
+  `heapMin` / `maxAllocHeap` — свободно сейчас, минимум за всё время и самый
+  крупный непрерывный блок; `psramSize` / `psramFree` — PSRAM. **У платы PSRAM
+  нет** (`psramSize = 0` в обоих режимах sdkconfig — `qio_qspi` и `qio_opi`,
+  проверено 2026-12-27), поэтому поле лишь подтверждает отсутствие.
+  `sketchSize` — размер образа прошивки, `freeSketchSpace` — размер следующего
+  OTA-раздела, доступный под образ (6 553 600 Б, а не «остаток»).
+  `fs.usedBytes` / `fs.totalBytes` — занято/всего в разделе LittleFS
+  (`3 538 944 Б` = 3.375 МБ; занято ~96 КБ, т.е. ~2.8 % — веб-ассеты и конфиги).
 - Диагностика энергосбережения — блок `wifi`: `psMode` — фактический режим
   Wi-Fi power save из драйвера (`esp_wifi_get_ps()`: `0` = `none`,
   `1` = `min_modem`, `2` = `max_modem`, `-1` = ошибка вызова), `psModeName` — то же

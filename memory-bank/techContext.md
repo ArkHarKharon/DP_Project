@@ -47,9 +47,16 @@
 - Две среды: `heltec_wifi_lora_32_V4` (USB) и `heltec_wifi_lora_32_V4_ota`
   (`extends` первой, `upload_protocol = espota`, `upload_port = 192.168.1.139`).
   `pio run` без `-e` собирает/шьёт **обе** — среду указывать явно.
-- Таблица разделов `default_16MB.csv`: `app0`/`app1` по 6.25 МБ, `spiffs` 3.56 МБ —
-  годится для OTA без перепрошивки загрузчика. OTA-библиотеки (`Update`,
-  `ArduinoOTA`) входят в arduino-esp32, в `lib_deps` не добавлялись.
+- Таблица разделов `default_16MB.csv`: `app0`/`app1` по 6.25 МБ, `spiffs`
+  (LittleFS) 3.375 МБ (3 538 944 Б), `coredump` 64 КБ — годится для OTA без
+  перепрошивки загрузчика. OTA-библиотеки (`Update`, `ArduinoOTA`) входят в
+  arduino-esp32, в `lib_deps` не добавлялись.
+- Память (замер на устройстве 2026-12-27): `heapSize` 351 492 Б, свободно
+  ~216 КБ, `maxAllocHeap` 204 788; образ 1.16 МБ из 6.25 МБ слота; LittleFS
+  занята на 2.8 % (98 304 Б). **PSRAM на модуле нет** — `psramSize 0` и в
+  штатном `qio_qspi`, и в пробном `qio_opi` (`CONFIG_SPIRAM_IGNORE_NOTFOUND=1`,
+  без PSRAM плата грузится штатно). Диагностика — поля `heapSize`, `psramSize`,
+  `psramFree`, `sketchSize`, `freeSketchSpace`, `fs.*` в `/api/system/status`.
 
 ## 3. Ключевые зависимости (`lib_deps`)
 
@@ -151,6 +158,10 @@ OLED работает через `HT_SSD1306Wire`, код LoRa/Radio не реа
   `timeouts.displayOffTimeoutMs` (30 000 мс). DeepSleep не используется — устройство
   постоянно онлайн; целевое время автономности не задано, потребление не измерялось.
 - Заряд через USB по напряжению не детектируется (пина статуса заряда нет).
+- Память: PSRAM на модуле нет (проверено 2026-12-27 в quad- и octal-режиме),
+  поэтому под историю и буферы доступны только LittleFS (3.375 МБ, занято
+  2.8 %) и heap (~216 КБ свободно, крупнейший блок ~205 КБ). `freeSketchSpace`
+  в статусе — размер OTA-слота (6 553 600 Б), а не остаток.
 - OTA: `POST /api/system/ota?target=fw|fs` и ArduinoOTA (espota, UDP 3232)
   реализованы и проверены на железе 2026-12-17 (HTTP FW/ФС, espota, `app0` ↔ `app1`,
   пароль, негатив). Ограничения: нет подписи образа, нет pull-обновления по URL,

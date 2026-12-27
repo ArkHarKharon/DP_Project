@@ -136,6 +136,19 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             doc["cpuFreqMHz"]    = ESP.getCpuFreqMHz();
             doc["deviceName"]    = AppConfig::instance().device.deviceName;
 
+            // Память: размер heap и PSRAM (0 — не найдена/не включена в сборке),
+            // размер образа и свободное место под следующий OTA-раздел.
+            doc["heapSize"]        = ESP.getHeapSize();
+            doc["psramSize"]       = ESP.getPsramSize();
+            doc["psramFree"]       = ESP.getFreePsram();
+            doc["sketchSize"]      = ESP.getSketchSize();
+            doc["freeSketchSpace"] = ESP.getFreeSketchSpace();
+
+            // Файловая система: занято/всего в разделе LittleFS.
+            JsonObject fs = doc["fs"].to<JsonObject>();
+            fs["usedBytes"]  = LittleFS.usedBytes();
+            fs["totalBytes"] = LittleFS.totalBytes();
+
             JsonObject wifi = doc["wifi"].to<JsonObject>();
             wifi["connected"] = WiFi.status() == WL_CONNECTED;
             wifi["ssid"]      = WiFi.SSID();
