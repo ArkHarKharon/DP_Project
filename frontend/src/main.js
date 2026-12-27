@@ -641,21 +641,67 @@ function powerText(id, text) {
     if (el) el.textContent = text;
 }
 
+// Шаг сетки времени: самый мелкий, при котором меток не больше ~6.
+const TIME_TICK_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600,
+    43200, 86400, 172800, 604800];
+
+function pickTimeTickStep(spanSec) {
+    for (const s of TIME_TICK_STEPS) if (spanSec / s <= 6) return s;
+    return TIME_TICK_STEPS[TIME_TICK_STEPS.length - 1];
+}
+
+// Подпись метки времени: «чч:мм», для интервалов больше 12 ч — «дд.мм чч:мм».
+function fmtTimeTick(epochSec, spanSec) {
+    const d = new Date(Number(epochSec) * 1000);
+    if (isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+    return (spanSec > 12 * 3600) ? `${p(d.getDate())}.${p(d.getMonth() + 1)} ${hm}` : hm;
+}
+
+// Ось времени для графиков истории: x = epoch, если он есть; строкам, записанным
+// до синхронизации часов, время оценивается назад от первой синхронизированной
+// точки с шагом telemetry.intervalMs (флаг estimated). Если epoch нет ни у одной
+// строки — x остаётся null, и графики рисуются на порядковой оси.
+function withTimeAxis(rows, intervalMs) {
+    const list = Array.isArray(rows) ? rows : [];
+    const step = Math.max(1, Math.round(Number(intervalMs || 120000) / 1000));
+    const out = list.map(r => ({ ...r, x: null, estimated: false }));
+
+    let next = null;
+    for (let i = out.length - 1; i >= 0; i--) {
+        const e = Number(out[i].epoch);
+        if (out[i].epoch !== null && out[i].epoch !== undefined && isFinite(e) && e > 0) {
+            out[i].x = e;
+            next = e;
+        } else if (next !== null) {
+            next -= step;
+            out[i].x = next;
+            out[i].estimated = true;
+        }
+    }
+    return out;
+}
+
 // Линейный график на canvas без библиотек (chart-пакетов в сборке нет).
-// points — [{t, v, boot?}]: v — значение, t — ось X (числовая).
-// opts: canvasId, legendId, unit, decimals, color, minSpan, ordinal,
-//       xLabel(point), legendText(points), emptyText
+// points — [{t|opts.xKey, v, boot?, epoch?, estimated?}]: v — значение, ось X —
+// числовое поле opts.xKey (по умолчанию 't').
+// opts: canvasId, legendId, unit, decimals, color, minSpan, ordinal, xKey,
+//       timeTicks, bootMarks, xLabel(point), legendText(points), emptyText
 //
-// ordinal = true — точки раскладываются равномерно по порядку записей. Нужно
-// для истории устройства: там t = uptime и сбрасывается на каждой загрузке
-// (boot), поэтому числовая ось давала бы «зигзаг» на границе загрузок.
+// ordinal = true — точки раскладываются равномерно по порядку записей (для
+// истории без epoch: uptime сбрасывается на каждой загрузке).
+// timeTicks = true (только не ordinal) — сетка времени по X: вертикальные линии
+// на круглых отметках с подписями; участок с оценённым временем подсвечивается.
 function drawSeriesChart(points, opts) {
     const canvas = document.getElementById(opts.canvasId);
     const legend = opts.legendId ? document.getElementById(opts.legendId) : null;
     if (!canvas) return;
 
+    const xKey = opts.xKey || 't';
     const pts = (Array.isArray(points) ? points : [])
-        .filter(p => p && isFinite(Number(p.t)) && isFinite(Number(p.v)));
+        .filter(p => p && p[xKey] !== null && p[xKey] !== undefined &&
+                     isFinite(Number(p[xKey])) && isFinite(Number(p.v)));
 
     const dpr = window.devicePixelRatio || 1;
     const cssW = canvas.clientWidth || 600;
@@ -683,13 +729,13 @@ function drawSeriesChart(points, opts) {
     // Плоский график не вырождается: раздвигаем диапазон на minSpan.
     if (yMax - yMin < minSpan) { yMin -= minSpan / 2; yMax += minSpan / 2; }
 
-    const tMin = Number(pts[0].t);
-    const tMax = Number(pts[pts.length - 1].t);
+    const tMin = Number(pts[0][xKey]);
+    const tMax = Number(pts[pts.length - 1][xKey]);
     const tSpan = Math.max(1e-9, tMax - tMin);
 
     const xOf = opts.ordinal
         ? (p, i) => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2)
-        : (p) => padL + (pts.length > 1 ? ((Number(p.t) - tMin) / tSpan) * plotW : plotW / 2);
+        : (p) => padL + (pts.length > 1 ? ((Number(p[xKey]) - tMin) / tSpan) * plotW : plotW / 2);
     const yOf = (v) => padT + (1 - (Number(v) - yMin) / (yMax - yMin)) * plotH;
 
     const decimals = (opts.decimals !== undefined) ? opts.decimals : 2;
@@ -706,6 +752,56 @@ function drawSeriesChart(points, opts) {
         ctx.lineTo(padL + plotW, y);
         ctx.stroke();
         ctx.fillText(`${v.toFixed(decimals)}${unitSuffix}`, 4, y + 4);
+    }
+
+    // Сетка времени по X (режим реального времени): вертикальные линии на
+    // «круглых» отметках (шаг подбирается по длине окна) с подписями снизу.
+    let timeTicksDrawn = false;
+    if (opts.timeTicks && !opts.ordinal) {
+        const step = pickTimeTickStep(tSpan);
+        const firstTick = Math.ceil(tMin / step) * step;
+        ctx.strokeStyle = '#e8e8e8';
+        ctx.fillStyle = '#888';
+        ctx.lineWidth = 1;
+        let labelRight = -1e9;
+        for (let t = firstTick; t <= tMax + 0.5; t += step) {
+            const x = padL + ((t - tMin) / tSpan) * plotW;
+            if (x < padL - 0.5 || x > padL + plotW + 0.5) continue;
+            ctx.beginPath();
+            ctx.moveTo(x, padT);
+            ctx.lineTo(x, padT + plotH);
+            ctx.stroke();
+            const label = fmtTimeTick(t, tSpan);
+            const w = ctx.measureText(label).width;
+            if (x - w / 2 > labelRight + 6) {          // подписи не налезают
+                ctx.fillText(label, x - w / 2, cssH - 6);
+                labelRight = x + w / 2;
+            }
+            timeTicksDrawn = true;
+        }
+    }
+
+    // Участок с оценённым временем (строки до синхронизации часов) — лёгкая
+    // заливка и подпись, чтобы его не путали с точными отметками.
+    if (!opts.ordinal) {
+        let lastEst = -1;
+        pts.forEach((p, i) => { if (p.estimated) lastEst = i; });
+        if (lastEst >= 0) {
+            const nextIdx = Math.min(lastEst + 1, pts.length - 1);
+            const xEnd = xOf(pts[nextIdx], nextIdx);
+            if (xEnd > padL + 2) {
+                ctx.fillStyle = 'rgba(120,120,120,0.08)';
+                ctx.fillRect(padL, padT, xEnd - padL, plotH);
+                // подпись сверху, с белой обводкой — чтобы читалась поверх линии
+                ctx.font = '10px Arial, sans-serif';
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+                ctx.strokeText('≈ время до синхронизации', padL + 6, padT + 12);
+                ctx.fillStyle = '#999';
+                ctx.fillText('≈ время до синхронизации', padL + 6, padT + 12);
+                ctx.font = '11px Arial, sans-serif';
+            }
+        }
     }
 
     ctx.strokeStyle = opts.color || '#3498db';
@@ -727,9 +823,10 @@ function drawSeriesChart(points, opts) {
         });
     }
 
-    // Границы загрузок (для истории): uptime сбрасывается на каждом boot, поэтому
-    // соседние загрузки отделяем пунктиром и подписываем сегмент «bN».
-    if (opts.bootMarks && opts.ordinal) {
+    // Границы загрузок: пунктир на стыке boot + подпись сегмента «bN»
+    // (только если сегмент шире 40 px, иначе короткие загрузки дают кашу).
+    if (opts.bootMarks) {
+        const xAt = (i) => xOf(pts[i], i);
         ctx.save();
         ctx.font = '10px Arial, sans-serif';
         let segStart = 0;
@@ -737,7 +834,7 @@ function drawSeriesChart(points, opts) {
             const brk = (i === pts.length) || (pts[i].boot !== pts[i - 1].boot);
             if (!brk) continue;
             if (i < pts.length) {
-                const x = (xOf(pts[i - 1], i - 1) + xOf(pts[i], i)) / 2;
+                const x = (xAt(i - 1) + xAt(i)) / 2;
                 ctx.strokeStyle = '#e07a5f';
                 ctx.lineWidth = 1;
                 ctx.setLineDash([4, 4]);
@@ -747,13 +844,11 @@ function drawSeriesChart(points, opts) {
                 ctx.stroke();
                 ctx.setLineDash([]);
             }
-            // Подпись сегмента — только если он занимает хотя бы 40 px, иначе
-            // короткие загрузки (1–2 точки) дают кашу из «b9 b10 b11 b12».
             const mid = Math.floor((segStart + i - 1) / 2);
             const label = `b${pts[mid].boot ?? '?'}`;
-            const segWidth = xOf(pts[i - 1], i - 1) - xOf(pts[segStart], segStart);
+            const segWidth = xAt(i - 1) - xAt(segStart);
             if (segWidth >= 40) {
-                const lx = xOf(pts[mid], mid) - 6;
+                const lx = xAt(mid) - 6;
                 const ly = padT + 10;
                 // белая обводка — чтобы подпись читалась поверх линии графика
                 ctx.lineWidth = 3;
@@ -767,11 +862,14 @@ function drawSeriesChart(points, opts) {
         ctx.restore();
     }
 
-    const xLabel = opts.xLabel || ((p) => String(p.t));
-    ctx.fillStyle = '#888';
-    ctx.fillText(xLabel(pts[0]), padL, cssH - 6);
-    const lastLabel = xLabel(pts[pts.length - 1]);
-    ctx.fillText(lastLabel, padL + plotW - ctx.measureText(lastLabel).width, cssH - 6);
+    // Подписи концов оси — только когда сетка времени не рисовалась.
+    if (!timeTicksDrawn) {
+        const xLabel = opts.xLabel || ((p) => String(p.t));
+        ctx.fillStyle = '#888';
+        ctx.fillText(xLabel(pts[0]), padL, cssH - 6);
+        const lastLabel = xLabel(pts[pts.length - 1]);
+        ctx.fillText(lastLabel, padL + plotW - ctx.measureText(lastLabel).width, cssH - 6);
+    }
 
     if (legend) {
         legend.textContent = opts.legendText
@@ -781,12 +879,14 @@ function drawSeriesChart(points, opts) {
 }
 
 // График напряжения на вкладке «Питание».
-// list — [{t, v, boot?}]: устройство — t = uptime (с), boot — номер загрузки
-// (uptimeBased = true: ось по порядку точек), localStorage — t = метка времени (мс).
-function drawPowerChart(list, uptimeBased = false) {
+// list — [{t, x?, v, boot?}]: устройство — t = uptime (с), x = время
+// (epoch/оценка), uptimeBased = true; localStorage — t = метка времени (мс).
+// useTime = true — ось X по времени с сеткой (когда в истории есть epoch).
+function drawPowerChart(list, uptimeBased = false, useTime = false) {
     const points = (Array.isArray(list) ? list : [])
         .filter(p => p && isFinite(Number(p.v)))
-        .map(p => ({ t: p.t, v: Number(p.v), boot: p.boot, epoch: p.epoch }));
+        .map(p => ({ t: p.t, x: p.x, v: Number(p.v), boot: p.boot, epoch: p.epoch,
+                     estimated: p.estimated }));
 
     drawSeriesChart(points, {
         canvasId: 'powerChart',
@@ -795,8 +895,10 @@ function drawPowerChart(list, uptimeBased = false) {
         decimals: 2,
         color: '#3498db',
         minSpan: 0.05,
-        ordinal: uptimeBased,
+        xKey: useTime ? 'x' : 't',
+        ordinal: uptimeBased && !useTime,
         bootMarks: uptimeBased,
+        timeTicks: useTime,
         xLabel: uptimeBased
             ? (p) => (p.epoch ? fmtClockShort(p.epoch)
                               : `${fmtUptime(p.t)} (b${p.boot ?? '?'})`)
@@ -881,20 +983,25 @@ function renderPowerInfo(data) {
 // ------------------------------------------------------------------
 
 // Последнее, что нарисовано в powerChart — для перерисовки при resize.
-let powerChartSource = { list: [], uptimeBased: false };
+let powerChartSource = { list: [], uptimeBased: false, useTime: false };
 
 function redrawPowerChart() {
-    drawPowerChart(powerChartSource.list, powerChartSource.uptimeBased);
+    drawPowerChart(powerChartSource.list, powerChartSource.uptimeBased, powerChartSource.useTime);
 }
 
-// История батареи с устройства: mv из JSONL → [{t: uptime, v: В}].
-// null — истории на устройстве нет (старая прошивка / раздел не смонтирован).
+// История батареи с устройства: mv из JSONL → точки с осью времени.
+// Возвращает { points, useTime } либо null, если истории на устройстве нет.
 async function fetchDevicePowerHistory() {
-    const rows = await fetchTelemetryTail(500);
+    const [rows, info] = await Promise.all([fetchTelemetryTail(500), fetchTelemetryInfo()]);
     if (!rows) return null;
-    return rows
+
+    const axis = withTimeAxis(rows, info?.intervalMs);
+    const useTime = axis.some(r => r.x !== null);
+    const points = axis
         .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
-        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot, epoch: r.epoch }));
+        .map(r => ({ t: Number(r.up), x: r.x, v: Number(r.mv) / 1000,
+                     boot: r.boot, epoch: r.epoch, estimated: r.estimated }));
+    return { points, useTime };
 }
 
 async function loadPowerInfo() {
@@ -916,13 +1023,14 @@ async function loadPowerInfo() {
         const localClearBtn = document.getElementById('powerHistoryClearBtn');
         const deviceHistory = await fetchDevicePowerHistory();
         if (deviceHistory) {
-            powerChartSource = { list: deviceHistory, uptimeBased: true };
+            powerChartSource = { list: deviceHistory.points, uptimeBased: true,
+                                 useTime: deviceHistory.useTime };
             if (localClearBtn) localClearBtn.style.display = 'none';
         } else {
             if (data.battery && data.battery.valid) {
                 appendPowerHistory(data.battery.voltage, data.battery.percent);
             }
-            powerChartSource = { list: readPowerHistory(), uptimeBased: false };
+            powerChartSource = { list: readPowerHistory(), uptimeBased: false, useTime: false };
             if (localClearBtn) localClearBtn.style.display = '';
         }
         redrawPowerChart();
@@ -1081,28 +1189,39 @@ function renderHistoryTable(rows) {
     }
 }
 
-function renderHistoryCharts(rows) {
-    const list = Array.isArray(rows) ? rows : [];
+let historyIntervalMs = 120000;   // шаг оценки времени для строк без epoch (из info)
 
-    // Ось X — по порядку записей (uptime сбрасывается на каждой загрузке),
-    // подписи концов — реальное время, если в строке есть epoch, иначе
-    // «uptime (boot N)»; в легенде — число загрузок.
+// Графики истории. Ось X — реальное время (epoch) с сеткой «круглых» отметок;
+// строкам до синхронизации часов время оценивается назад с шагом
+// telemetry.intervalMs (участок подсвечивается). Если epoch нет ни у одной
+// строки — порядковая ось, как раньше.
+function renderHistoryCharts(rows, intervalMs) {
+    if (intervalMs !== undefined) historyIntervalMs = intervalMs;
+    const list = withTimeAxis(Array.isArray(rows) ? rows : [], historyIntervalMs);
+    const useTime = list.some(r => r.x !== null);
+
     const xLabel = (p) => (p.epoch ? fmtClockShort(p.epoch) : `${fmtUptime(p.t)} (b${p.boot ?? '?'})`);
     const bootsOf = (pts) => new Set(pts.map(p => p.boot)).size;
+    const axisOpts = {
+        xKey: useTime ? 'x' : 't',
+        ordinal: !useTime,
+        timeTicks: useTime,
+        bootMarks: true,
+        xLabel,
+    };
 
     const mvPoints = list
         .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
-        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot, epoch: r.epoch }));
+        .map(r => ({ t: Number(r.up), x: r.x, v: Number(r.mv) / 1000,
+                     boot: r.boot, epoch: r.epoch, estimated: r.estimated }));
     drawSeriesChart(mvPoints, {
+        ...axisOpts,
         canvasId: 'historyChartMv',
         legendId: 'historyChartMvLegend',
         unit: 'В',
         decimals: 2,
         color: '#3498db',
         minSpan: 0.05,
-        ordinal: true,
-        bootMarks: true,
-        xLabel,
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
             const avg = ys.reduce((s, v) => s + v, 0) / ys.length;
@@ -1114,17 +1233,16 @@ function renderHistoryCharts(rows) {
 
     const luxPoints = list
         .filter(r => r && r.lux !== null && r.lux !== undefined && isFinite(Number(r.lux)))
-        .map(r => ({ t: Number(r.up), v: Number(r.lux), boot: r.boot, epoch: r.epoch }));
+        .map(r => ({ t: Number(r.up), x: r.x, v: Number(r.lux),
+                     boot: r.boot, epoch: r.epoch, estimated: r.estimated }));
     drawSeriesChart(luxPoints, {
+        ...axisOpts,
         canvasId: 'historyChartLux',
         legendId: 'historyChartLuxLegend',
         unit: 'лк',
         decimals: 1,
         color: '#27ae60',
         minSpan: 1,
-        ordinal: true,
-        bootMarks: true,
-        xLabel,
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
             const avg = ys.reduce((s, v) => s + v, 0) / ys.length;
@@ -1165,7 +1283,7 @@ async function loadHistory() {
 
     historyRows = rows;
     renderHistoryTable(rows);
-    renderHistoryCharts(rows);
+    renderHistoryCharts(rows, info.intervalMs);
     showStatus(`История: ${rows.length} из ${info.records} точек.`);
 }
 
@@ -1250,7 +1368,7 @@ document.getElementById('powerAutoRefresh')?.addEventListener('change', (e) => {
 // чистит localStorage, а не раздел telemetry.
 document.getElementById('powerHistoryClearBtn')?.addEventListener('click', () => {
     writePowerHistory([]);
-    powerChartSource = { list: [], uptimeBased: false };
+    powerChartSource = { list: [], uptimeBased: false, useTime: false };
     redrawPowerChart();
     showStatus('Локальная история батареи очищена.');
 });
