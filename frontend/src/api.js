@@ -131,3 +131,42 @@ export function setMock(variable, value) {
 export function clearMock(variable) {
     return postJson(ENDPOINTS.clearMock, { key: variable });
 }
+
+// ------------------------------------------------------------------
+//  История измерений (TelemetryAPI, прошивка 0.4.14+)
+// ------------------------------------------------------------------
+
+// JSONL → массив объектов; пустые и битые строки пропускаются.
+export function parseTelemetryLines(text) {
+    return String(text || '')
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(s => {
+            try { return JSON.parse(s); } catch { return null; }
+        })
+        .filter(Boolean);
+}
+
+// Состояние кольца и настройки секции telemetry; null — прошивка без истории.
+export async function fetchTelemetryInfo() {
+    const result = await requestJson(ENDPOINTS.telemetryInfo);
+    return result.success && result.data ? result.data : null;
+}
+
+// Последние `lines` точек истории. Ответ — ndjson (не JSON), поэтому читаем
+// как текст. null — раздел не смонтирован или эндпоинта нет (старая прошивка).
+export async function fetchTelemetryTail(lines) {
+    try {
+        const response = await fetchWithTimeout(`${ENDPOINTS.telemetryLog}?tail=${lines}`, { cache: 'no-store' });
+        if (!response.ok) return null;
+        return parseTelemetryLines(await response.text());
+    } catch (error) {
+        console.error('fetchTelemetryTail error:', error);
+        return null;
+    }
+}
+
+export function clearTelemetry() {
+    return requestJson(ENDPOINTS.telemetryClear, { method: 'POST' });
+}

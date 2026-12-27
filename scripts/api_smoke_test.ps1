@@ -189,8 +189,12 @@ Write-Log "Base URL: $BaseUrl"
 Invoke-ApiTest -Name "System status" -Method GET -Path "/api/system/status"
 Invoke-ApiTest -Name "LittleFS files" -Method GET -Path "/api/system/files"
 
+# 1a. История измерений (раздел telemetry, прошивка 0.4.14+)
+Invoke-ApiTest -Name "Telemetry info" -Method GET -Path "/api/telemetry/info"
+Invoke-ApiTest -Name "Telemetry tail (ndjson)" -Method GET -Path "/api/telemetry?tail=3"
+
 # 2. Configuration sections (read-only)
-foreach ($section in @("wifi", "device", "timeouts", "integrations", "hardware")) {
+foreach ($section in @("wifi", "device", "timeouts", "telemetry", "integrations", "hardware")) {
     Invoke-ApiTest -Name "Config section: $section" -Method GET -Path "/api/config?section=$section"
 }
 # По реализации SystemAPI неизвестная секция возвращает HTTP 200 с телом {"status":"error","msg":"unknown section"}

@@ -1,9 +1,15 @@
 import {
     fetchConfig, saveConfig, fetchVariables, setVariable,
     addObject, deleteObject, enableObject, setMock, clearMock,
-    requestVariablesRefresh
+    requestVariablesRefresh,
+    fetchTelemetryInfo, fetchTelemetryTail, clearTelemetry
 } from './api.js';
 import { ENDPOINTS } from './config.js';
+
+// Флаг: секция telemetry пришла с устройства. Пока не пришла, чекбокс «писать
+// историю» не отправляем — иначе пустая форма выключила бы запись (та же
+// ловушка, что с displayOffTimeoutMs = 0, 2026-12-21).
+let telemetryConfigLoaded = false;
 
 // ------------------------------------------------------------------
 //  Вспомогательные функции
@@ -57,6 +63,17 @@ function populateForms(data) {
     setValue('objectsReadTimeoutMs', timeouts.objectsReadTimeoutMs);
     setValue('wiFiTxIntervalMs', timeouts.wiFiTxIntervalMs);
     setValue('displayOffTimeoutMs', timeouts.displayOffTimeoutMs);
+
+    // История измерений (секция telemetry): период — в секундах, лимит — в МБ
+    const telemetry = data.telemetry || {};
+    if (telemetry.enabled !== undefined || telemetry.intervalMs !== undefined ||
+        telemetry.maxBytes !== undefined) {
+        telemetryConfigLoaded = true;
+    }
+    const telEnabled = document.getElementById('telemetryEnabled');
+    if (telEnabled && telemetry.enabled !== undefined) telEnabled.checked = !!telemetry.enabled;
+    if (telemetry.intervalMs !== undefined) setValue('telemetryIntervalSec', Math.round(telemetry.intervalMs / 1000));
+    if (telemetry.maxBytes !== undefined) setValue('telemetryMaxMb', +(telemetry.maxBytes / 1048576).toFixed(1));
 
     // Интеграции: servers[0] -> serverUrl / serverToken
     const integrations = data.integrations || {};
@@ -372,6 +389,24 @@ async function saveTimeouts() {
     showStatus(result.message, !result.success);
 }
 
+// Секция telemetry: enabled — чекбокс, intervalMs — секунды, maxBytes — МБ.
+// Пустые поля не отправляются (сервер оставит текущие значения).
+async function saveHistorySettings() {
+    const payload = {};
+    const enabledEl = document.getElementById('telemetryEnabled');
+    if (enabledEl && telemetryConfigLoaded) payload.enabled = enabledEl.checked;
+
+    const intervalSec = readNumberField('telemetryIntervalSec');
+    if (intervalSec !== null) payload.intervalMs = Math.max(5, Math.round(intervalSec)) * 1000;
+
+    const maxMb = readNumberField('telemetryMaxMb');
+    if (maxMb !== null) payload.maxBytes = Math.max(0, Math.round(maxMb * 1048576));
+
+    const result = await saveConfig(ENDPOINTS.saveTelemetry, payload);
+    showStatus(result.message, !result.success);
+    if (result.success) loadHistory();
+}
+
 async function saveIntegrations() {
     const payload = {
         servers: [{
@@ -384,7 +419,7 @@ async function saveIntegrations() {
 }
 
 async function saveAll() {
-    await Promise.all([saveWifi(), saveGeneral(), saveTimeouts(), saveIntegrations()]);
+    await Promise.all([saveWifi(), saveGeneral(), saveTimeouts(), saveHistorySettings(), saveIntegrations()]);
     showStatus('Все настройки сохранены.');
 }
 
@@ -605,13 +640,22 @@ function powerText(id, text) {
     if (el) el.textContent = text;
 }
 
-// График напряжения: canvas без библиотек (chart-пакетов в сборке нет).
-function drawPowerChart(list) {
-    const canvas = document.getElementById('powerChart');
-    const legend = document.getElementById('powerChartLegend');
+// Линейный график на canvas без библиотек (chart-пакетов в сборке нет).
+// points — [{t, v, boot?}]: v — значение, t — ось X (числовая).
+// opts: canvasId, legendId, unit, decimals, color, minSpan, ordinal,
+//       xLabel(point), legendText(points), emptyText
+//
+// ordinal = true — точки раскладываются равномерно по порядку записей. Нужно
+// для истории устройства: там t = uptime и сбрасывается на каждой загрузке
+// (boot), поэтому числовая ось давала бы «зигзаг» на границе загрузок.
+function drawSeriesChart(points, opts) {
+    const canvas = document.getElementById(opts.canvasId);
+    const legend = opts.legendId ? document.getElementById(opts.legendId) : null;
     if (!canvas) return;
 
-    const points = (Array.isArray(list) ? list : []).filter(p => p && p.t && isFinite(Number(p.v)));
+    const pts = (Array.isArray(points) ? points : [])
+        .filter(p => p && isFinite(Number(p.t)) && isFinite(Number(p.v)));
+
     const dpr = window.devicePixelRatio || 1;
     const cssW = canvas.clientWidth || 600;
     const cssH = 180;
@@ -622,68 +666,108 @@ function drawPowerChart(list) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    if (points.length === 0) {
-        if (legend) legend.textContent = '— нет данных —';
+    if (pts.length === 0) {
+        if (legend) legend.textContent = opts.emptyText || '— нет данных —';
         return;
     }
 
-    const padL = 46, padR = 10, padT = 10, padB = 22;
+    const padL = 52, padR = 10, padT = 10, padB = 22;
     const plotW = Math.max(10, cssW - padL - padR);
     const plotH = Math.max(10, cssH - padT - padB);
 
-    const volts = points.map(p => Number(p.v));
-    let vMin = Math.min(...volts);
-    let vMax = Math.max(...volts);
-    if (vMax - vMin < 0.05) { vMin -= 0.025; vMax += 0.025; }   // плоский график не вырождается
-    const tMin = points[0].t;
-    const tMax = points[points.length - 1].t;
-    const tSpan = Math.max(1, tMax - tMin);
+    const ys = pts.map(p => Number(p.v));
+    let yMin = Math.min(...ys);
+    let yMax = Math.max(...ys);
+    const minSpan = (opts.minSpan !== undefined) ? opts.minSpan : 0.05;
+    // Плоский график не вырождается: раздвигаем диапазон на minSpan.
+    if (yMax - yMin < minSpan) { yMin -= minSpan / 2; yMax += minSpan / 2; }
 
-    const xOf = (t) => padL + (points.length > 1 ? ((t - tMin) / tSpan) * plotW : plotW / 2);
-    const yOf = (v) => padT + (1 - (v - vMin) / (vMax - vMin)) * plotH;
+    const tMin = Number(pts[0].t);
+    const tMax = Number(pts[pts.length - 1].t);
+    const tSpan = Math.max(1e-9, tMax - tMin);
 
+    const xOf = opts.ordinal
+        ? (p, i) => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2)
+        : (p) => padL + (pts.length > 1 ? ((Number(p.t) - tMin) / tSpan) * plotW : plotW / 2);
+    const yOf = (v) => padT + (1 - (Number(v) - yMin) / (yMax - yMin)) * plotH;
+
+    const decimals = (opts.decimals !== undefined) ? opts.decimals : 2;
+    const unitSuffix = opts.unit ? ` ${opts.unit}` : '';
     ctx.font = '11px Arial, sans-serif';
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#e0e0e0';
     ctx.fillStyle = '#888';
     for (let i = 0; i <= 2; i++) {
-        const v = vMin + ((vMax - vMin) * i) / 2;
+        const v = yMin + ((yMax - yMin) * i) / 2;
         const y = yOf(v);
         ctx.beginPath();
         ctx.moveTo(padL, y);
         ctx.lineTo(padL + plotW, y);
         ctx.stroke();
-        ctx.fillText(`${v.toFixed(2)} В`, 4, y + 4);
+        ctx.fillText(`${v.toFixed(decimals)}${unitSuffix}`, 4, y + 4);
     }
 
-    ctx.strokeStyle = '#3498db';
+    ctx.strokeStyle = opts.color || '#3498db';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    points.forEach((p, i) => {
-        const x = xOf(p.t), y = yOf(Number(p.v));
+    pts.forEach((p, i) => {
+        const x = xOf(p, i), y = yOf(p.v);
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
 
-    ctx.fillStyle = '#2c3e50';
-    points.forEach(p => {
-        ctx.beginPath();
-        ctx.arc(xOf(p.t), yOf(Number(p.v)), 2.5, 0, Math.PI * 2);
-        ctx.fill();
-    });
+    // Точки-маркеры — только пока их немного (на 1000 точек линия и так читается).
+    if (pts.length <= 120) {
+        ctx.fillStyle = '#2c3e50';
+        pts.forEach((p, i) => {
+            ctx.beginPath();
+            ctx.arc(xOf(p, i), yOf(p.v), 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    }
 
-    const fmt = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    const xLabel = opts.xLabel || ((p) => String(p.t));
     ctx.fillStyle = '#888';
-    ctx.fillText(fmt(tMin), padL, cssH - 6);
-    const lastLabel = fmt(tMax);
+    ctx.fillText(xLabel(pts[0]), padL, cssH - 6);
+    const lastLabel = xLabel(pts[pts.length - 1]);
     ctx.fillText(lastLabel, padL + plotW - ctx.measureText(lastLabel).width, cssH - 6);
 
     if (legend) {
-        const spanMin = Math.round((tMax - tMin) / 60000);
-        const span = (spanMin < 60) ? `${spanMin} мин` : `${(spanMin / 60).toFixed(1)} ч`;
-        legend.textContent = `точек: ${points.length}, ` +
-            `${Math.min(...volts).toFixed(2)}…${Math.max(...volts).toFixed(2)} В, за ${span}`;
+        legend.textContent = opts.legendText
+            ? opts.legendText(pts)
+            : `точек: ${pts.length}`;
     }
+}
+
+// График напряжения на вкладке «Питание».
+// list — [{t, v, boot?}]: устройство — t = uptime (с), boot — номер загрузки
+// (uptimeBased = true: ось по порядку точек), localStorage — t = метка времени (мс).
+function drawPowerChart(list, uptimeBased = false) {
+    const points = (Array.isArray(list) ? list : [])
+        .filter(p => p && isFinite(Number(p.v)))
+        .map(p => ({ t: p.t, v: Number(p.v), boot: p.boot }));
+
+    drawSeriesChart(points, {
+        canvasId: 'powerChart',
+        legendId: 'powerChartLegend',
+        unit: 'В',
+        decimals: 2,
+        color: '#3498db',
+        minSpan: 0.05,
+        ordinal: uptimeBased,
+        xLabel: uptimeBased
+            ? (p) => `${fmtUptime(p.t)} (b${p.boot ?? '?'})`
+            : (p) => new Date(Number(p.t)).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+        legendText: (pts) => {
+            const ys = pts.map(p => p.v);
+            const boots = new Set(pts.map(p => p.boot)).size;
+            const tail = uptimeBased
+                ? ` (история устройства${boots > 1 ? `, загрузок: ${boots}` : ''})`
+                : '';
+            return `точек: ${pts.length}, ` +
+                `${Math.min(...ys).toFixed(2)}…${Math.max(...ys).toFixed(2)} В${tail}`;
+        }
+    });
 }
 
 function renderPowerInfo(data) {
@@ -747,6 +831,27 @@ function renderPowerInfo(data) {
     }
 }
 
+// ------------------------------------------------------------------
+//  История батареи: устройство (раздел telemetry) или localStorage
+// ------------------------------------------------------------------
+
+// Последнее, что нарисовано в powerChart — для перерисовки при resize.
+let powerChartSource = { list: [], uptimeBased: false };
+
+function redrawPowerChart() {
+    drawPowerChart(powerChartSource.list, powerChartSource.uptimeBased);
+}
+
+// История батареи с устройства: mv из JSONL → [{t: uptime, v: В}].
+// null — истории на устройстве нет (старая прошивка / раздел не смонтирован).
+async function fetchDevicePowerHistory() {
+    const rows = await fetchTelemetryTail(500);
+    if (!rows) return null;
+    return rows
+        .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
+        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot }));
+}
+
 async function loadPowerInfo() {
     try {
         const response = await fetch(ENDPOINTS.status, { cache: 'no-store' });
@@ -756,10 +861,22 @@ async function loadPowerInfo() {
         }
         const data = await response.json();
         renderPowerInfo(data);
-        if (data.battery && data.battery.valid) {
-            appendPowerHistory(data.battery.voltage, data.battery.percent);
+
+        // График — по истории устройства (раздел telemetry, до 500 точек);
+        // localStorage остаётся fallback'ом для прошивок без /api/telemetry.
+        const localClearBtn = document.getElementById('powerHistoryClearBtn');
+        const deviceHistory = await fetchDevicePowerHistory();
+        if (deviceHistory) {
+            powerChartSource = { list: deviceHistory, uptimeBased: true };
+            if (localClearBtn) localClearBtn.style.display = 'none';
+        } else {
+            if (data.battery && data.battery.valid) {
+                appendPowerHistory(data.battery.voltage, data.battery.percent);
+            }
+            powerChartSource = { list: readPowerHistory(), uptimeBased: false };
+            if (localClearBtn) localClearBtn.style.display = '';
         }
-        drawPowerChart(readPowerHistory());
+        redrawPowerChart();
     } catch (e) {
         console.error('loadPowerInfo error:', e);
         showStatus('Устройство не ответило на запрос статуса.', true);
@@ -778,6 +895,163 @@ function stopPowerAutoRefresh() {
     if (!powerAutoTimer) return;
     setPowerAutoRefresh(false);
     showStatus('Автообновление вкладки «Питание» выключено.');
+}
+
+// ------------------------------------------------------------------
+//  Вкладка «История» — раздел telemetry (/api/telemetry/*)
+//
+//  Строки JSONL: {up, boot, co2, temp, rh, lux, mv}; нет данных → null.
+//  Показываем счётчики кольца, настройки записи (секция telemetry),
+//  графики напряжения и освещённости и таблицу последних точек.
+// ------------------------------------------------------------------
+
+const HISTORY_TABLE_ROWS = 50;      // строк в таблице «Последние точки»
+
+let historyRows = [];               // последние полученные точки (для resize)
+
+function fmtBytes(n) {
+    const v = Number(n);
+    if (!isFinite(v)) return '—';
+    if (v < 1024) return `${v} Б`;
+    if (v < 1048576) return `${(v / 1024).toFixed(1)} КБ`;
+    return `${(v / 1048576).toFixed(2)} МБ`;
+}
+
+// Секунды → «ч:мм:сс» (uptime).
+function fmtUptime(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function renderHistoryInfo(info) {
+    const i = info || {};
+    powerText('historyMounted', i.mounted
+        ? 'смонтирован'
+        : 'не смонтирован (нужна прошивка 0.4.14+ и таблица с разделом telemetry)');
+    powerText('historyRecords', i.records !== undefined ? String(i.records) : '—');
+    powerText('historyBytes', i.bytes !== undefined ? fmtBytes(i.bytes) : '—');
+    powerText('historySegments', i.segments !== undefined ? String(i.segments) : '—');
+    powerText('historyStorage', (i.usedBytes !== undefined && i.totalBytes !== undefined)
+        ? `${fmtBytes(i.usedBytes)} / ${fmtBytes(i.totalBytes)}` : '—');
+    powerText('historyBoot', i.boot !== undefined ? String(i.boot) : '—');
+    powerText('historyLastUp', (i.lastUp !== undefined && i.lastUp > 0)
+        ? `${i.lastUp} с (${fmtUptime(i.lastUp)})` : '—');
+}
+
+function renderHistoryTable(rows) {
+    const tbody = document.querySelector('#historyTable tbody');
+    if (!tbody) return;
+
+    const list = Array.isArray(rows) ? rows : [];
+    if (list.length === 0) {
+        tbody.innerHTML = '<tr><td class="empty-row" colspan="7">— нет данных —</td></tr>';
+        return;
+    }
+
+    const num = (v, digits) => (v === null || v === undefined || !isFinite(Number(v)))
+        ? '—' : Number(v).toFixed(digits);
+    const volts = (v) => (v === null || v === undefined || !isFinite(Number(v)))
+        ? '—' : (Number(v) / 1000).toFixed(2);
+
+    // Новые сверху, не больше HISTORY_TABLE_ROWS строк: в таблице только числа
+    // из JSONL, поэтому innerHTML безопасен.
+    const tail = list.slice(-HISTORY_TABLE_ROWS).reverse();
+    tbody.innerHTML = tail.map(r => {
+        const cells = [
+            fmtUptime(r.up),
+            (r.boot !== undefined && r.boot !== null) ? String(r.boot) : '—',
+            num(r.co2, 0), num(r.temp, 1), num(r.rh, 1), num(r.lux, 1),
+            volts(r.mv)
+        ];
+        return `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+    }).join('');
+}
+
+function renderHistoryCharts(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+
+    // Ось X — по порядку записей (uptime сбрасывается на каждой загрузке),
+    // подписи концов — «uptime (boot N)», в легенде — число загрузок.
+    const xLabel = (p) => `${fmtUptime(p.t)} (b${p.boot ?? '?'})`;
+    const bootsOf = (pts) => new Set(pts.map(p => p.boot)).size;
+
+    const mvPoints = list
+        .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
+        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot }));
+    drawSeriesChart(mvPoints, {
+        canvasId: 'historyChartMv',
+        legendId: 'historyChartMvLegend',
+        unit: 'В',
+        decimals: 2,
+        color: '#3498db',
+        minSpan: 0.05,
+        ordinal: true,
+        xLabel,
+        legendText: (pts) => {
+            const ys = pts.map(p => p.v);
+            return `точек: ${pts.length}, ` +
+                `${Math.min(...ys).toFixed(2)}…${Math.max(...ys).toFixed(2)} В, ` +
+                `загрузок: ${bootsOf(pts)}`;
+        }
+    });
+
+    const luxPoints = list
+        .filter(r => r && r.lux !== null && r.lux !== undefined && isFinite(Number(r.lux)))
+        .map(r => ({ t: Number(r.up), v: Number(r.lux), boot: r.boot }));
+    drawSeriesChart(luxPoints, {
+        canvasId: 'historyChartLux',
+        legendId: 'historyChartLuxLegend',
+        unit: 'лк',
+        decimals: 1,
+        color: '#27ae60',
+        minSpan: 1,
+        ordinal: true,
+        xLabel,
+        legendText: (pts) => {
+            const ys = pts.map(p => p.v);
+            return `точек: ${pts.length}, ` +
+                `${Math.min(...ys).toFixed(1)}…${Math.max(...ys).toFixed(1)} лк, ` +
+                `загрузок: ${bootsOf(pts)}`;
+        }
+    });
+}
+
+async function loadHistory() {
+    const info = await fetchTelemetryInfo();
+    if (!info) {
+        showStatus('История недоступна: нет ответа на /api/telemetry/info (прошивка 0.4.14+?).', true);
+        historyRows = [];
+        renderHistoryInfo({ mounted: false });
+        renderHistoryTable([]);
+        renderHistoryCharts([]);
+        return;
+    }
+    renderHistoryInfo(info);
+
+    const tailCount = Number(document.getElementById('historyTail')?.value || 200);
+    const rows = await fetchTelemetryTail(tailCount);
+    if (!rows) {
+        showStatus('История недоступна: устройство не отдало /api/telemetry?tail=N.', true);
+        historyRows = [];
+        renderHistoryTable([]);
+        renderHistoryCharts([]);
+        return;
+    }
+
+    historyRows = rows;
+    renderHistoryTable(rows);
+    renderHistoryCharts(rows);
+    showStatus(`История: ${rows.length} из ${info.records} точек.`);
+}
+
+async function clearHistory() {
+    if (!confirm('Удалить всю историю измерений на устройстве?')) return;
+    const result = await clearTelemetry();
+    showStatus(result.success ? 'История измерений на устройстве очищена.' : result.message, !result.success);
+    if (result.success) loadHistory();
 }
 
 // ------------------------------------------------------------------
@@ -850,12 +1124,27 @@ document.getElementById('powerAutoRefresh')?.addEventListener('change', (e) => {
     setPowerAutoRefresh(e.target.checked);
     if (e.target.checked) loadPowerInfo();
 });
+// Кнопка видна только в fallback-режиме (истории на устройстве нет) —
+// чистит localStorage, а не раздел telemetry.
 document.getElementById('powerHistoryClearBtn')?.addEventListener('click', () => {
     writePowerHistory([]);
-    drawPowerChart([]);
-    showStatus('История батареи очищена.');
+    powerChartSource = { list: [], uptimeBased: false };
+    redrawPowerChart();
+    showStatus('Локальная история батареи очищена.');
 });
-window.addEventListener('resize', () => drawPowerChart(readPowerHistory()));
+window.addEventListener('resize', () => {
+    redrawPowerChart();
+    renderHistoryCharts(historyRows);
+});
+
+// Вкладка «История»
+document.getElementById('historyForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveHistorySettings();
+});
+document.getElementById('historyRefreshBtn')?.addEventListener('click', loadHistory);
+document.getElementById('historyTail')?.addEventListener('change', loadHistory);
+document.getElementById('historyClearBtn')?.addEventListener('click', clearHistory);
 
 // Обработка навигации
 document.querySelectorAll('.menu-item').forEach(item => {
@@ -868,6 +1157,7 @@ document.querySelectorAll('.menu-item').forEach(item => {
         if (item.dataset.tab === 'variables') loadVariables();
         if (item.dataset.tab === 'update') loadOtaInfo();
         if (item.dataset.tab === 'power') loadPowerInfo();
+        if (item.dataset.tab === 'history') loadHistory();
         // Уход с «Питания» гасит автообновление — иначе оно расходует батарею.
         if (item.dataset.tab !== 'power') stopPowerAutoRefresh();
     });

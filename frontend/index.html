@@ -25,6 +25,7 @@
         <div class="menu-item active" data-tab="wifi">Wi-Fi</div>
         <div class="menu-item" data-tab="timeouts">Задержки</div>
         <div class="menu-item" data-tab="power">Питание</div>
+        <div class="menu-item" data-tab="history">История</div>
         <div class="menu-item" data-tab="integrations">Интеграции</div>
         <div class="menu-item" data-tab="objects">Объекты</div>
         <div class="menu-item" data-tab="general">Общее</div>
@@ -129,22 +130,114 @@
                 </section>
             </div>
 
-            <h2>История батареи (этот браузер)</h2>
-            <p class="hint">
-                Точки пишутся в <code>localStorage</code> браузера при каждом обновлении (не на
-                устройстве), не чаще раза в 50 с, до 500 последних измерений (≈ 8 ч при опросе
-                раз в минуту).
+            <h2>История батареи</h2>
+            <p class="hint" id="powerHistoryHint">
+                График строится по истории измерений на устройстве (раздел <code>telemetry</code>,
+                последние 500 точек из <code>GET /api/telemetry?tail=500</code>): работает из любого
+                браузера и не зависит от того, открыта ли вкладка. Настройки и очистка — вкладка
+                «История». Если история на устройстве недоступна, график берётся из
+                <code>localStorage</code> этого браузера.
             </p>
             <div class="power-chart-wrap">
                 <canvas id="powerChart" height="180"></canvas>
             </div>
             <div class="power-chart-legend" id="powerChartLegend">— нет данных —</div>
-            <button type="button" id="powerHistoryClearBtn" class="refresh-btn">Очистить историю</button>
+            <button type="button" id="powerHistoryClearBtn" class="refresh-btn" style="display: none;">Очистить локальную историю</button>
 
             <details class="power-raw">
                 <summary>Сырой JSON статуса</summary>
                 <pre id="powerRawJson">—</pre>
             </details>
+        </div>
+
+        <div class="tab-content" id="history">
+            <div class="tab-head">
+                <h1>История измерений</h1>
+                <div class="power-controls">
+                    <label title="Сколько последних точек запросить у устройства">
+                        точек:
+                        <select id="historyTail">
+                            <option value="60">60</option>
+                            <option value="200" selected>200</option>
+                            <option value="1000">1000</option>
+                        </select>
+                    </label>
+                    <button type="button" id="historyRefreshBtn" class="refresh-btn"
+                            title="Перечитать историю и счётчики">↻ Обновить</button>
+                </div>
+            </div>
+            <p class="hint">
+                История пишется на устройство в отдельный раздел LittleFS <code>telemetry</code> (9.875 МБ)
+                и переживает обновление ФС: строки JSONL в <code>GET /api/telemetry?tail=N</code>
+                (<code>up</code> — uptime, <code>boot</code> — номер загрузки, <code>mv</code> — мВ батареи).
+                Период и глубина — секция <code>telemetry</code>; при 2 минутах лимит 2 МБ ≈ 38 суток.
+            </p>
+
+            <div class="power-grid">
+                <section class="power-card">
+                    <h2>Хранилище</h2>
+                    <table class="power-table">
+                        <tbody>
+                        <tr><th>Раздел telemetry</th><td id="historyMounted">—</td></tr>
+                        <tr><th>Точек в кольце</th><td id="historyRecords">—</td></tr>
+                        <tr><th>Занято сегментами</th><td id="historyBytes">—</td></tr>
+                        <tr><th>Сегментов</th><td id="historySegments">—</td></tr>
+                        <tr><th>Раздел (занято / всего)</th><td id="historyStorage">—</td></tr>
+                        <tr><th>Загрузка (boot)</th><td id="historyBoot">—</td></tr>
+                        <tr><th>Последняя точка (uptime)</th><td id="historyLastUp">—</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="power-card">
+                    <h2>Запись истории</h2>
+                    <form id="historyForm">
+                        <div class="form-group checkbox-group">
+                            <label><input type="checkbox" id="telemetryEnabled" name="telemetryEnabled"> писать историю</label>
+                        </div>
+                        <div class="form-group">
+                            <label for="telemetryIntervalSec">Период, с</label>
+                            <input type="number" id="telemetryIntervalSec" name="telemetryIntervalSec"
+                                   min="5" step="5" placeholder="120">
+                        </div>
+                        <div class="form-group">
+                            <label for="telemetryMaxMb">Лимит кольца, МБ</label>
+                            <input type="number" id="telemetryMaxMb" name="telemetryMaxMb"
+                                   min="0" step="0.5" placeholder="2">
+                        </div>
+                        <button type="submit" class="primary-btn">Сохранить историю</button>
+                    </form>
+                </section>
+            </div>
+
+            <h2>Напряжение батареи</h2>
+            <div class="power-chart-wrap">
+                <canvas id="historyChartMv" height="180"></canvas>
+            </div>
+            <div class="power-chart-legend" id="historyChartMvLegend">— нет данных —</div>
+
+            <h2>Освещённость</h2>
+            <div class="power-chart-wrap">
+                <canvas id="historyChartLux" height="180"></canvas>
+            </div>
+            <div class="power-chart-legend" id="historyChartLuxLegend">— нет данных —</div>
+
+            <h2>Последние точки</h2>
+            <div class="table-wrap">
+                <table class="var-table" id="historyTable">
+                    <thead>
+                    <tr>
+                        <th>uptime</th><th>boot</th><th>CO₂, ppm</th><th>T, °C</th>
+                        <th>RH, %</th><th>Lux</th><th>Батарея, В</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr><td class="empty-row" colspan="7">— нет данных —</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" id="historyClearBtn" class="refresh-btn"
+                    title="Удалить все сегменты истории на устройстве">Очистить историю</button>
         </div>
 
         <div class="tab-content" id="integrations">

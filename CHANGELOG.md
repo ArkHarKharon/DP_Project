@@ -4,6 +4,53 @@
 Проект создан из шаблона `DP_Template` **v1.1.0** (2026-10-28); история шаблона
 ведётся в его собственном репозитории и здесь не дублируется.
 
+## [0.4.15] — 2026-12-27
+
+### Добавлено (веб-интерфейс)
+- Вкладка **«История»** (`frontend/index.html`, `main.js`): счётчики раздела
+  `telemetry` (`records`, `bytes`, `segments`, `totalBytes`/`usedBytes`, `boot`,
+  `lastUp`), форма записи (секция `telemetry`: `enabled`, период в секундах,
+  лимит кольца в МБ → `POST /api/config?section=telemetry`), графики напряжения
+  и освещённости по последним точкам (`tail=60/200/1000`), таблица последних 50
+  точек, «Очистить историю» (`POST /api/telemetry/clear`, с подтверждением).
+- `frontend/src/config.js`: секция `telemetry` в `CONFIG_SECTIONS`, маршруты
+  `telemetryInfo`/`telemetryLog`/`telemetryClear`; `api.js` — `fetchTelemetryInfo`,
+  `fetchTelemetryTail`, `clearTelemetry`, `parseTelemetryLines`.
+- «Питание»: график напряжения теперь по истории устройства
+  (`/api/telemetry?tail=500`); `localStorage` (`dp_power_history_v1`) остался
+  fallback'ом для прошивок без `/api/telemetry` — в этом режиме видна кнопка
+  «Очистить локальную историю».
+- Графики: `drawPowerChart` разобран на общий `drawSeriesChart` (`ordinal`,
+  `xLabel`, `legendText(pts)`, `minSpan`, `decimals`). Ось X — по порядку точек:
+  `uptime` сбрасывается на каждой загрузке, и числовая ось давала «зигзаг» на
+  границе загрузок; подписи концов — `uptime (boot N)`, в легенде число загрузок.
+- `scripts/api_smoke_test.ps1`: добавлены `GET /api/telemetry/info`,
+  `GET /api/telemetry?tail=3` и секция `telemetry` в перечне конфигураций
+  (41 → 44 проверки).
+
+### Проверено (2026-12-27, `192.168.1.15`)
+- `npm run build` — версия `27.12.2026.14.40`: `index.html` 22.93 kB (gzip 5.06),
+  `style.css` 4.69 kB (1.43), `bundle.js` 27.84 kB (9.19).
+- `pio run -e heltec_wifi_lora_32_V4`: Flash 1 187 629 Б (56.6 %), RAM 51 044 Б;
+  `buildfs` — 2 097 152 Б; ФС залита по HTTP OTA (`200`).
+- Headless Chrome (CDP, `tmp/verify/ui_check.mjs`): меню содержит «history»,
+  `appStatus` = «Конфигурация загружена.», сплэш скрыт; вкладка «История»:
+  `mounted: смонтирован`, `records 42`, `bytes 3.1 КБ`, `segments 1`,
+  `12.0 КБ / 9.88 МБ`, `boot 8`, `lastUp 11 с (0:00:11)`, легенды
+  «точек: 42, 3.82…4.04 В, загрузок: 3» и «25.0…335.0 лк, загрузок: 3»,
+  таблица 42 строки, форма `enabled=true / 120 / 2`; «Питание»: легенда
+  «точек: 42, 3.82…4.04 В (история устройства, загрузок: 3)», кнопка локальной
+  очистки скрыта; **jsErrors: none**.
+- Сохранение формы (CDP, `tmp/verify/ui_save_check.mjs`): период 240 с →
+  `{"enabled":true,"intervalMs":240000,"maxBytes":2097152}`, возврат 120 с →
+  `intervalMs 120000`.
+- Смоук API: **PASS=44, FAIL=0**.
+
+### Не проверено
+- ротация сегмента и обрезка кольца по `maxBytes` на реальных данных — как и
+  раньше, только логика;
+- вёрстка вкладки на узких экранах (мобильный вид) — проверялся DOM и текст.
+
 ## [0.4.14] — 2026-12-27
 
 ### Добавлено
