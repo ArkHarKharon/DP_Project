@@ -193,6 +193,12 @@ Invoke-ApiTest -Name "LittleFS files" -Method GET -Path "/api/system/files"
 Invoke-ApiTest -Name "Telemetry info" -Method GET -Path "/api/telemetry/info"
 Invoke-ApiTest -Name "Telemetry tail (ndjson)" -Method GET -Path "/api/telemetry?tail=3"
 
+# 1b. Часы платы (0.4.16+): ручная установка времени. Проверяем только
+# валидацию (epoch=1 → 400): валидное значение перевело бы source в "client"
+# до следующей синхронизации NTP.
+Invoke-ApiTest -Name "System time rejects garbage" -Method POST -Path "/api/system/time" `
+    -Body @{ epoch = 1 } -ExpectedStatus @(400)
+
 # 2. Configuration sections (read-only)
 foreach ($section in @("wifi", "device", "timeouts", "telemetry", "integrations", "hardware")) {
     Invoke-ApiTest -Name "Config section: $section" -Method GET -Path "/api/config?section=$section"

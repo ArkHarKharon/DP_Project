@@ -170,3 +170,11 @@ export async function fetchTelemetryTail(lines) {
 export function clearTelemetry() {
     return requestJson(ENDPOINTS.telemetryClear, { method: 'POST' });
 }
+
+// ------------------------------------------------------------------
+//  Часы платы (RTC нет): SNTP по сети, либо время от браузера/приложения
+// ------------------------------------------------------------------
+
+export function syncDeviceTime(epochSec) {
+    return postJson(ENDPOINTS.systemTime, { epoch: Math.floor(Number(epochSec)) });
+}

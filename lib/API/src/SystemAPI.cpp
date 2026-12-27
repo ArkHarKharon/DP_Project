@@ -3,6 +3,7 @@
 #include "WiFiManager.hpp"
 #include "BatteryMonitor.hpp"
 #include "OledManager.hpp"
+#include "TimeSync.hpp"
 #include "ITransport.hpp"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -202,8 +203,50 @@ void SystemAPI::registerRoutes(AsyncWebServer& server) {
             oledObj["oneCycle"]    = oled.oneCycleActive();
             oledObj["otaProgress"] = oled.otaProgressActive();
 
+            // Часы реального времени (RTC на плате нет): epoch — UTC-секунды,
+            // source — "ntp" | "client" | "none". Нужно для времени в истории.
+            const TimeSync& ts = TimeSync::instance();
+            JsonObject timeObj = doc["time"].to<JsonObject>();
+            timeObj["synced"] = ts.synced();
+            timeObj["source"] = ts.source();
+            if (ts.synced()) timeObj["epoch"] = ts.epoch();
+            else             timeObj["epoch"] = nullptr;
+
             String out; serializeJson(doc, out);
             req->send(200, "application/json", out);
+        });
+
+    // ---- POST /api/system/time ------------------------------------
+    // Ручная установка часов: тело {"epoch": 1766841600} (UTC-секунды).
+    // Нужна там, где SNTP недоступен (локальная сеть без интернета):
+    // UI/приложение присылают своё время.
+    server.on("/api/system/time", HTTP_POST,
+        [](AsyncWebServerRequest*) {}, nullptr,
+        [](AsyncWebServerRequest* req, uint8_t* data, size_t len,
+           size_t index, size_t total) {
+            String body;
+            if (!sysAccumBody(req, data, len, index, total, body)) return;
+
+            JsonDocument doc;
+            if (deserializeJson(doc, body) != DeserializationError::Ok ||
+                !doc["epoch"].is<uint32_t>()) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"body must be {\"epoch\": <unix seconds>}"})");
+                return;
+            }
+            const uint32_t epoch = doc["epoch"].as<uint32_t>();
+            if (!TimeSync::instance().setFromClient(epoch)) {
+                req->send(400, "application/json",
+                          R"({"status":"error","msg":"epoch out of range"})");
+                return;
+            }
+
+            JsonDocument out;
+            out["status"] = "ok";
+            out["epoch"]  = epoch;
+            String json;
+            serializeJson(out, json);
+            req->send(200, "application/json", json);
         });
 
     // ---- GET /api/config?section=... ------------------------------

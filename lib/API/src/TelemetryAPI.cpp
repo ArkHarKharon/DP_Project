@@ -1,5 +1,6 @@
 #include "TelemetryAPI.hpp"
 #include "TelemetryStore.hpp"
+#include "TimeSync.hpp"
 #include "AppConfig.hpp"
 #include <ArduinoJson.h>
 #include <memory>
@@ -37,6 +38,13 @@ void registerRoutes(AsyncWebServer& server) {
             doc["usedBytes"]  = i.usedBytes;
             doc["boot"]       = i.boot;
             doc["lastUp"]     = i.lastUp;
+
+            // Часы платы: от них зависит, будет ли у новых строк epoch.
+            const TimeSync& ts = TimeSync::instance();
+            doc["timeSynced"] = ts.synced();
+            doc["timeSource"] = ts.source();
+            if (ts.synced()) doc["epoch"] = ts.epoch();
+            else             doc["epoch"] = nullptr;
 
             String out;
             serializeJson(doc, out);

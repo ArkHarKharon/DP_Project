@@ -7,6 +7,7 @@
 #include "OtaManager.hpp"
 #include "BatteryMonitor.hpp"
 #include "TelemetryStore.hpp"
+#include "TimeSync.hpp"
 #include "AppConfig.hpp"
 #include "BoardPins.hpp"
 
@@ -220,6 +221,9 @@ void RTOSManager::telemetryTask(void* pvParams) {
 
             String line = String("{\"up\":") + String(millis() / 1000UL)
                         + ",\"boot\":" + String(TelemetryStore::instance().boot())
+                        + ",\"epoch\":" + (TimeSync::instance().synced()
+                                              ? String(TimeSync::instance().epoch())
+                                              : String("null"))
                         + ",\"co2\":"  + telNum(hasCo2,  co2,  0)
                         + ",\"temp\":" + telNum(hasTemp, temp, 1)
                         + ",\"rh\":"   + telNum(hasRh,   rh,   1)

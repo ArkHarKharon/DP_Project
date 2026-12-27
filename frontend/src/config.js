@@ -23,6 +23,8 @@ export const ENDPOINTS = {
     // OTA: GET — состояние/версия, POST ?target=fw|fs — загрузка образа
     ota:              '/api/system/ota',
     status:           '/api/system/status',
+    // Ручная установка часов платы: POST {"epoch": <unix seconds>}
+    systemTime:       '/api/system/time',
     // История измерений (раздел LittleFS telemetry, прошивка 0.4.14+)
     telemetryInfo:    '/api/telemetry/info',
     telemetryLog:     '/api/telemetry',        // ?tail=N | ?all=1 (ndjson)

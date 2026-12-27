@@ -46,7 +46,7 @@
 
 | Слой | Модули |
 |---|---|
-| Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` (заготовка, не подключён) |
+| Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `TimeSync`, `FlashDebug` (заготовка, не подключён) |
 | Сеть | `WiFiManager`, `HttpServer` |
 | API | `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`, `TelemetryAPI` |
 | История измерений | `Telemetry` (`TelemetryStore`, `TelemetryReader`) — JSONL-кольцо в разделе `telemetry` |
@@ -237,7 +237,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 |---|---|
 | Раздел / метка | `telemetry` (подтип `spiffs`, 0x82) |
 | Точка монтирования | `/tel` — собственный экземпляр `fs::LittleFSFS`; глобальный `LittleFS` остаётся на `spiffs` |
-| Формат | JSONL, строка на снимок: `{"up":…,"boot":…,"co2":…,"temp":…,"rh":…,"lux":…,"mv":…}` |
+| Формат | JSONL, строка на снимок: `{"up":…,"boot":…,"epoch":…,"co2":…,"temp":…,"rh":…,"lux":…,"mv":…}` |
 | Файлы | `/seg_00001.jsonl` … (ротация по `SEGMENT_BYTES` = 512 КБ ≈ 9.6 суток при периоде 2 мин) |
 | Кольцо | при превышении `telemetry.maxBytes` (по умолчанию 2 МБ ≈ 38 суток) удаляется самый старый сегмент |
 | Период | `telemetry.intervalMs` (по умолчанию 120 000 мс); `telemetry.enabled` — вкл/выкл |
@@ -256,8 +256,14 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
   `AppConfig::loadAll()`; `telemetryTask` добавляется в `RTOSManager` последней.
 - Терять историю могут: `POST /api/telemetry/clear`, форматирование раздела
   (`formatOnFail` при сбое монтирования), перепрошивка раздела по USB.
-- Время в записи — `up` (uptime) + `boot`: абсолютное время сопоставляет клиент
-  (RTC/NTP нет).
+- Время в записи — `up` (uptime), `boot` и `epoch` (UTC-секунды, 0.4.16; `null`,
+  если часы не синхронизированы). Абсолютное время даёт `TimeSync`: SNTP
+  (`configTime`, серверы `pool.ntp.org`/`time.google.com`/`time.cloudflare.com`,
+  ресинк раз в час) когда есть интернет, либо клиент через `POST /api/system/time`
+  (`settimeofday`), если сети без интернета. RTC на плате нет — после снятия
+  питания время теряется и восстанавливается следующей синхронизацией; системные
+  часы платы в UTC, локальное время считает клиент. UI при загрузке, увидев
+  `time.synced = false`, отправляет время браузера.
 - `LittleFS`/`dir.openNextFile()` отдаёт имена **без ведущего `/`** — `TelemetryStore`
   нормализует путь, иначе `open()`/`remove()` у `FSImpl` склеивают точку
   монтирования с именем и файл не находится (проверено на устройстве).

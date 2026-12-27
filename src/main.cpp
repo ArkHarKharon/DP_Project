@@ -23,6 +23,7 @@
 #include "DevicePayload.hpp"
 #include "HttpTransport.hpp"
 #include "TelemetryStore.hpp"
+#include "TimeSync.hpp"
 
 // Глобальные объекты синхронизации
 SemaphoreHandle_t gWifiSendTrigger  = nullptr;
@@ -120,6 +121,12 @@ void setup() {
 
     // ---- WiFi ---------------------------------------------------
     WiFiManager::instance().begin();
+
+    // ---- Часы реального времени ---------------------------------
+    // RTC на плате нет: время приходит по SNTP, когда есть интернет (или его
+    // выставляет клиент через POST /api/system/time). Нужно для epoch в
+    // истории измерений.
+    TimeSync::instance().begin();
 
     // ---- HTTP ---------------------------------------------------
     HttpServer::instance().begin();

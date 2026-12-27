@@ -10,6 +10,7 @@
 | BatteryMonitor | `lib/BatteryMonitor` | Напряжение и заряд батареи (ADC GPIO1) | [ReadMe](../lib/BatteryMonitor/ReadMe.md) |
 | AppConfig | `lib/AppConfig` | Секции конфигурации, NVS/LittleFS | [ReadMe](../lib/AppConfig/ReadMe.md) |
 | NVSStorage | `lib/NVSStorage` | Обёртка над `Preferences` | [ReadMe](../lib/NVSStorage/ReadMe.md) |
+| TimeSync | `lib/TimeSync` | Часы реального времени: SNTP по Wi-Fi + установка от клиента (`POST /api/system/time`), RTC на плате нет | описан здесь |
 | OtaManager | `lib/OtaManager` | OTA: HTTP-загрузка образа (прошивка/ФС) и ArduinoOTA (espota) | [ReadMe](../lib/OtaManager/ReadMe.md) |
 | FlashDebug | `lib/FlashDebug` | Дамп Flash, CRC32-отпечаток (заготовка, не подключён) | [ReadMe](../lib/FlashDebug/ReadMe.md) |
 
@@ -104,4 +105,4 @@ reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*
 
 `API`, `AppConfig`, `BoardPins`, `DeepSleepManager`, `DeviceObjects`, `DevicePayload`,
 `FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `OtaManager`,
-`RTOSManager`, `Telemetry`, `Transports`, `WiFiManager`.
+`RTOSManager`, `Telemetry`, `TimeSync`, `Transports`, `WiFiManager`.

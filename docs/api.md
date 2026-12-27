@@ -18,6 +18,7 @@
 | GET | `/api/system/status` | Состояние устройства |
 | GET | `/api/system/files` | Список файлов в корне LittleFS |
 | POST | `/api/system/restart` | Перезагрузка |
+| POST | `/api/system/time` | Установка часов платы от клиента |
 | GET | `/api/config?section=<section>` | Чтение секции конфигурации |
 | POST | `/api/config?section=<section>` | Сохранение секции конфигурации |
 
@@ -74,6 +75,11 @@
     "asleep": true,
     "oneCycle": false,
     "otaProgress": false
+  },
+  "time": {
+    "synced": true,
+    "source": "ntp",
+    "epoch": 1798372754
   }
 }
 ```
@@ -105,6 +111,13 @@
 - `oled`: `asleep` — экран погашен по бездействию (`displayOffTimeoutMs`),
   `oneCycle` — идёт показ одного цикла страниц по кнопке PRG, `otaProgress` — экран
   занят прогрессом OTA.
+- `time` (0.4.16): часы платы. RTC у ESP32-S3 нет, поэтому время приходит по SNTP,
+  когда есть интернет (`source: "ntp"`, повторная синхронизация раз в час), либо
+  выставляется клиентом через `POST /api/system/time` (`source: "client"`).
+  `epoch` — UTC-секунды (`null`, если часы не выставлены), `synced` — достоверны ли
+  они. После снятия питания время теряется и восстанавливается следующей
+  синхронизацией. Часовой пояс плата не хранит: системные часы в UTC, локальное
+  время считает клиент.
 - По этим полям проверяется влияние настроек энергосбережения: A/B-опыты делаются
   с одним изменением в `build_flags` за раз (`POWER_WIFI_MODEM_SLEEP`,
   `POWER_CPU_FREQ_MHZ`) и сверкой `wifi.psMode` / `cpuFreqMHz` до и после.
@@ -117,6 +130,23 @@
   окна), `samples` (сколько отсчётов в окне), `multiplier` (множитель делителя
   из прошивки). Сравните `voltage` с мультиметром на клеммах батареи: если
   расходится — поправьте `-D BAT_ADC_MULTIPLIER`.
+
+### POST /api/system/time
+
+Ручная установка часов — нужна в сетях без интернета, где SNTP недоступен.
+Тело — `{"epoch": 1798372754}` (UTC-секунды, допустимо 1700000000…4102444800):
+
+```json
+{"status": "ok", "epoch": 1798372754}
+```
+
+- `400 {"status":"error","msg":"body must be {\"epoch\": <unix seconds>}"}` — тело
+  не JSON или в нём нет числового `epoch`;
+- `400 {"status":"error","msg":"epoch out of range"}` — значение вне границ.
+
+Установка переводит `time.source` в `client` до следующей синхронизации по NTP.
+Веб-интерфейс отправляет сюда время браузера, если при открытии увидел
+`time.synced = false`.
 
 ### GET /api/system/files
 
@@ -520,11 +550,13 @@ curl.exe -X POST -H "Content-Type: application/octet-stream" -H "X-OTA-Token: se
 JSONL, одна строка на снимок:
 
 ```json
-{"up":172800,"boot":3,"co2":612,"temp":21.4,"rh":48.2,"lux":55.3,"mv":3740}
+{"up":172800,"boot":3,"epoch":1798372754,"co2":612,"temp":21.4,"rh":48.2,"lux":55.3,"mv":3740}
 ```
 
 `up` — `uptime`, с; `boot` — номер загрузки (счётчик в NVS, растёт на 1 при
-старте); `co2`/`temp`/`rh`/`lux` — переменные `co2`/`temperature`/`humidity`/
+старте); `epoch` — UTC-секунды (0.4.16; `null`, если часы платы не
+синхронизированы, а в строках старше 0.4.16 поля нет вовсе);
+`co2`/`temp`/`rh`/`lux` — переменные `co2`/`temperature`/`humidity`/
 `illuminance`; `mv` — напряжение батареи, мВ. Нет данных — `null` (ключ
 остаётся). Ключи и их порядок фиксированы.
 
@@ -549,7 +581,10 @@ JSONL, одна строка на снимок:
   "totalBytes": 10354688,
   "usedBytes": 8192,
   "boot": 6,
-  "lastUp": 5031
+  "lastUp": 5031,
+  "timeSynced": true,
+  "timeSource": "ntp",
+  "epoch": 1798372754
 }
 ```
 
@@ -558,6 +593,10 @@ JSONL, одна строка на снимок:
 - `records` / `bytes` / `segments` — строк и байт в кольце, число сегментов;
 - `totalBytes` / `usedBytes` — размер раздела `telemetry` и занятое LittleFS;
 - `boot` — номер текущей загрузки, `lastUp` — `up` последней записи (`0` — записей нет).
+- `timeSynced` / `timeSource` / `epoch` (0.4.16) — часы платы (то же, что блок
+  `time` в `/api/system/status`): пока `timeSynced = false`, новые строки получают
+  `epoch: null`; веб-интерфейс в этом случае сам выставляет время браузера через
+  `POST /api/system/time`.
 
 `intervalMs` применяется со следующей итерации задачи `telemetryTask` (текущий
 сон не прерывается).

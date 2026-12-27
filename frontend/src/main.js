@@ -2,7 +2,8 @@ import {
     fetchConfig, saveConfig, fetchVariables, setVariable,
     addObject, deleteObject, enableObject, setMock, clearMock,
     requestVariablesRefresh,
-    fetchTelemetryInfo, fetchTelemetryTail, clearTelemetry
+    fetchTelemetryInfo, fetchTelemetryTail, clearTelemetry,
+    syncDeviceTime
 } from './api.js';
 import { ENDPOINTS } from './config.js';
 
@@ -745,7 +746,7 @@ function drawSeriesChart(points, opts) {
 function drawPowerChart(list, uptimeBased = false) {
     const points = (Array.isArray(list) ? list : [])
         .filter(p => p && isFinite(Number(p.v)))
-        .map(p => ({ t: p.t, v: Number(p.v), boot: p.boot }));
+        .map(p => ({ t: p.t, v: Number(p.v), boot: p.boot, epoch: p.epoch }));
 
     drawSeriesChart(points, {
         canvasId: 'powerChart',
@@ -756,7 +757,8 @@ function drawPowerChart(list, uptimeBased = false) {
         minSpan: 0.05,
         ordinal: uptimeBased,
         xLabel: uptimeBased
-            ? (p) => `${fmtUptime(p.t)} (b${p.boot ?? '?'})`
+            ? (p) => (p.epoch ? fmtClockShort(p.epoch)
+                              : `${fmtUptime(p.t)} (b${p.boot ?? '?'})`)
             : (p) => new Date(Number(p.t)).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
@@ -849,7 +851,7 @@ async function fetchDevicePowerHistory() {
     if (!rows) return null;
     return rows
         .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
-        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot }));
+        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot, epoch: r.epoch }));
 }
 
 async function loadPowerInfo() {
@@ -861,6 +863,10 @@ async function loadPowerInfo() {
         }
         const data = await response.json();
         renderPowerInfo(data);
+
+        // Часы платы: если не синхронизированы (нет интернета/NTP) — выставим
+        // по браузеру, иначе новые точки истории останутся без epoch.
+        await maybeSyncDeviceTime(data.time?.synced === true);
 
         // График — по истории устройства (раздел telemetry, до 500 точек);
         // localStorage остаётся fallback'ом для прошивок без /api/telemetry.
@@ -917,6 +923,34 @@ function fmtBytes(n) {
     return `${(v / 1048576).toFixed(2)} МБ`;
 }
 
+// epoch (UTC-секунды) → локальное «дд.мм чч:мм:сс» / «дд.мм чч:мм».
+function fmtClock(epochSec) {
+    const d = new Date(Number(epochSec) * 1000);
+    if (isNaN(d.getTime())) return '—';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function fmtClockShort(epochSec) {
+    const d = new Date(Number(epochSec) * 1000);
+    if (isNaN(d.getTime())) return '—';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// RTC на плате нет: если часы не синхронизированы (SNTP недоступен — сеть без
+// интернета), отправляем своё время, иначе у новых точек не будет epoch.
+// Однократно за сессию страницы, чтобы не долбить устройство.
+let deviceTimeSyncTried = false;
+
+async function maybeSyncDeviceTime(synced) {
+    if (synced || deviceTimeSyncTried) return false;
+    deviceTimeSyncTried = true;
+    const res = await syncDeviceTime(Math.floor(Date.now() / 1000));
+    if (res.success) showStatus('Часы устройства выставлены по времени браузера.');
+    return res.success;
+}
+
 // Секунды → «ч:мм:сс» (uptime).
 function fmtUptime(sec) {
     const s = Math.max(0, Math.round(Number(sec) || 0));
@@ -939,6 +973,9 @@ function renderHistoryInfo(info) {
     powerText('historyBoot', i.boot !== undefined ? String(i.boot) : '—');
     powerText('historyLastUp', (i.lastUp !== undefined && i.lastUp > 0)
         ? `${i.lastUp} с (${fmtUptime(i.lastUp)})` : '—');
+    powerText('historyClock', i.timeSynced
+        ? `${fmtClock(i.epoch)} (${i.timeSource || 'ntp'})`
+        : 'не синхронизированы — SNTP недоступен, время выставит браузер/приложение');
 }
 
 function renderHistoryTable(rows) {
@@ -947,7 +984,7 @@ function renderHistoryTable(rows) {
 
     const list = Array.isArray(rows) ? rows : [];
     if (list.length === 0) {
-        tbody.innerHTML = '<tr><td class="empty-row" colspan="7">— нет данных —</td></tr>';
+        tbody.innerHTML = '<tr><td class="empty-row" colspan="8">— нет данных —</td></tr>';
         return;
     }
 
@@ -957,10 +994,11 @@ function renderHistoryTable(rows) {
         ? '—' : (Number(v) / 1000).toFixed(2);
 
     // Новые сверху, не больше HISTORY_TABLE_ROWS строк: в таблице только числа
-    // из JSONL, поэтому innerHTML безопасен.
+    // и время, поэтому innerHTML безопасен.
     const tail = list.slice(-HISTORY_TABLE_ROWS).reverse();
     tbody.innerHTML = tail.map(r => {
         const cells = [
+            (r.epoch !== null && r.epoch !== undefined) ? fmtClock(r.epoch) : '—',
             fmtUptime(r.up),
             (r.boot !== undefined && r.boot !== null) ? String(r.boot) : '—',
             num(r.co2, 0), num(r.temp, 1), num(r.rh, 1), num(r.lux, 1),
@@ -974,13 +1012,14 @@ function renderHistoryCharts(rows) {
     const list = Array.isArray(rows) ? rows : [];
 
     // Ось X — по порядку записей (uptime сбрасывается на каждой загрузке),
-    // подписи концов — «uptime (boot N)», в легенде — число загрузок.
-    const xLabel = (p) => `${fmtUptime(p.t)} (b${p.boot ?? '?'})`;
+    // подписи концов — реальное время, если в строке есть epoch, иначе
+    // «uptime (boot N)»; в легенде — число загрузок.
+    const xLabel = (p) => (p.epoch ? fmtClockShort(p.epoch) : `${fmtUptime(p.t)} (b${p.boot ?? '?'})`);
     const bootsOf = (pts) => new Set(pts.map(p => p.boot)).size;
 
     const mvPoints = list
         .filter(r => r && r.mv !== null && r.mv !== undefined && isFinite(Number(r.mv)))
-        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot }));
+        .map(r => ({ t: Number(r.up), v: Number(r.mv) / 1000, boot: r.boot, epoch: r.epoch }));
     drawSeriesChart(mvPoints, {
         canvasId: 'historyChartMv',
         legendId: 'historyChartMvLegend',
@@ -1000,7 +1039,7 @@ function renderHistoryCharts(rows) {
 
     const luxPoints = list
         .filter(r => r && r.lux !== null && r.lux !== undefined && isFinite(Number(r.lux)))
-        .map(r => ({ t: Number(r.up), v: Number(r.lux), boot: r.boot }));
+        .map(r => ({ t: Number(r.up), v: Number(r.lux), boot: r.boot, epoch: r.epoch }));
     drawSeriesChart(luxPoints, {
         canvasId: 'historyChartLux',
         legendId: 'historyChartLuxLegend',
@@ -1020,7 +1059,7 @@ function renderHistoryCharts(rows) {
 }
 
 async function loadHistory() {
-    const info = await fetchTelemetryInfo();
+    let info = await fetchTelemetryInfo();
     if (!info) {
         showStatus('История недоступна: нет ответа на /api/telemetry/info (прошивка 0.4.14+?).', true);
         historyRows = [];
@@ -1028,6 +1067,12 @@ async function loadHistory() {
         renderHistoryTable([]);
         renderHistoryCharts([]);
         return;
+    }
+
+    // Часы не синхронизированы (сеть без интернета) — выставим по браузеру,
+    // чтобы у новых точек появился epoch; перечитываем состояние для карточки.
+    if (await maybeSyncDeviceTime(info.timeSynced === true)) {
+        info = (await fetchTelemetryInfo()) || info;
     }
     renderHistoryInfo(info);
 
