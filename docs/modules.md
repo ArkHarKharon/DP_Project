@@ -29,6 +29,7 @@
 | ObjectsAPI | `ObjectsAPI` | `/api/nocode/*` | [api.md](api.md) |
 | TransportAPI | `TransportAPI` | `/api/transport/send` | [api.md](api.md) |
 | TestingAPI | `TestingAPI` | `/api/testing/*` | [api.md](api.md) |
+| TelemetryAPI | `TelemetryAPI` | `/api/telemetry/*` | [api.md](api.md) §7 |
 
 ## Объектная модель
 
@@ -71,6 +72,7 @@ reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*
 | Модуль | Назначение | ReadMe |
 |---|---|---|
 | DevicePayload | Контейнер «ключ → значение», `gSharedPayload` | [ReadMe](../lib/DevicePayload/ReadMe.md) |
+| Telemetry | `TelemetryStore`, `TelemetryReader` — JSONL-история в разделе `telemetry` (кольцо по сегментам) | описан в [architecture.md](architecture.md) §13 |
 | — | Сквозной поток данных (сбор → снимок → отправка) | [data-pipeline.md](data-pipeline.md) |
 | Transports | `ITransport`, `HttpTransport` | описан здесь |
 
@@ -102,4 +104,4 @@ reg.registerType("bh1750", [](JsonObjectConst s) { return (AbstractDeviceObject*
 
 `API`, `AppConfig`, `BoardPins`, `DeepSleepManager`, `DeviceObjects`, `DevicePayload`,
 `FlashDebug`, `HttpServer`, `NVSStorage`, `ObjectManager`, `OledManager`, `OtaManager`,
-`RTOSManager`, `Transports`, `WiFiManager`.
+`RTOSManager`, `Telemetry`, `Transports`, `WiFiManager`.

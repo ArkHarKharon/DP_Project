@@ -22,6 +22,7 @@
 #include "Bh1750Object.hpp"
 #include "DevicePayload.hpp"
 #include "HttpTransport.hpp"
+#include "TelemetryStore.hpp"
 
 // Глобальные объекты синхронизации
 SemaphoreHandle_t gWifiSendTrigger  = nullptr;
@@ -101,6 +102,12 @@ void setup() {
     // ---- Конфигурация -------------------------------------------
     AppConfig::instance().loadAll();
 
+    // ---- История измерений --------------------------------------
+    // Отдельный раздел LittleFS `telemetry` (см. partitions/heltec_v4_16mb.csv):
+    // монтируется своим экземпляром FS в /tel, глобальный LittleFS остаётся
+    // на разделе spiffs. Счётчик загрузок (boot) растёт в NVS.
+    TelemetryStore::instance().begin();
+
     // ---- OTA -----------------------------------------------------
     // Настройка ArduinoOTA (hostname, пароль, колбэки). Сеть не нужна:
     // espota поднимется в otaTask при первом подключении к Wi-Fi.
@@ -123,6 +130,7 @@ void setup() {
     rtosManager.addTask("httpTelemetryTask", RTOSManager::httpTelemetryTask, 4096, nullptr, 2, 0);
     rtosManager.addTask("netCheckTask", RTOSManager::netCheckTask, 4096, nullptr, 0, 0);
     rtosManager.addTask("otaTask", RTOSManager::otaTask, 6144, nullptr, 1, 0);
+    rtosManager.addTask("telemetryTask", RTOSManager::telemetryTask, 4096, nullptr, 1, 1);
 
     Serial.println("\n====  Setup OK  ====\n");
     Serial.printf("Free heap: %u bytes\n", ESP.getFreeHeap());

@@ -4,6 +4,7 @@
 #include "ObjectsAPI.hpp"
 #include "TransportAPI.hpp"
 #include "TestingAPI.hpp"
+#include "TelemetryAPI.hpp"
 
 HttpServer& HttpServer::instance() {
     static HttpServer inst;
@@ -19,6 +20,7 @@ void HttpServer::begin() {
     ObjectsAPI::registerRoutes(_server);
     TransportAPI::registerRoutes(_server);
     TestingAPI::registerRoutes(_server);
+    TelemetryAPI::registerRoutes(_server);
 
 
     // Статика SPA (Vite build → data/)

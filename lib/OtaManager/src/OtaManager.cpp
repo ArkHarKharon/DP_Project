@@ -175,7 +175,11 @@ bool OtaManager::beginUpdate(OtaTarget target, size_t total, const String& token
 
     const int command = (target == OtaTarget::Filesystem) ? U_SPIFFS : U_FLASH;
     const size_t size = (total > 0) ? total : (size_t)UPDATE_SIZE_UNKNOWN;
-    if (!Update.begin(size, command)) {
+    // Для ФС метка обязательна: подтип spiffs (0x82) теперь у двух разделов
+    // (spiffs — веб-ассеты, telemetry — история), а U_SPIFFS без метки берёт
+    // первый по адресу. Явная метка убирает эту зависимость.
+    const char* label = (target == OtaTarget::Filesystem) ? "spiffs" : nullptr;
+    if (!Update.begin(size, command, -1, LOW, label)) {
         const String msg = String(Update.errorString());
         Update.printError(Serial);
         fail(500, msg.length() ? msg.c_str() : "Update.begin failed");

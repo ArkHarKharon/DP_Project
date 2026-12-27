@@ -5,6 +5,8 @@
 #include "WiFiManager.hpp"
 #include "OledManager.hpp"
 #include "OtaManager.hpp"
+#include "BatteryMonitor.hpp"
+#include "TelemetryStore.hpp"
 #include "AppConfig.hpp"
 #include "BoardPins.hpp"
 
@@ -169,6 +171,66 @@ void RTOSManager::httpTelemetryTask(void* pvParams) {
 
         Serial.println("[DevicePayload] HTTP send: " + snapshot.toJSONString());
         HttpTransport::instance().send(snapshot);
+    }
+}
+
+// ================================================================== //
+//  telemetryTask  (core 1)                                           //
+//                                                                    //
+//  История измерений: раз в intervalMs (секция telemetry, по          //
+//  умолчанию 2 минуты) пишет в раздел `telemetry` строку JSONL:       //
+//    {"up":172800,"boot":3,"co2":612,"temp":21.4,"rh":48.2,          //
+//     "lux":55.3,"mv":3740}                                          //
+//  Нет данных от датчика → null. Значения берутся из gSharedPayload   //
+//  (как в httpTelemetryTask) и BatteryMonitor.                       //
+// ================================================================== //
+static String telNum(bool ok, float v, int decimals) {
+    return ok ? String(v, decimals) : String("null");
+}
+
+void RTOSManager::telemetryTask(void* pvParams) {
+    // Первая точка — не сразу после старта: BatteryMonitor набирает окно
+    // 16 × 200 мс (≈3.2 с), иначе в первой строке mv = null.
+    vTaskDelay(pdMS_TO_TICKS(10000));
+
+    for (;;) {
+        if (goingToSleep) { vTaskDelay(portMAX_DELAY); }
+
+        const TelemetryConfig& cfg = AppConfig::instance().telemetry;
+        const uint32_t intervalMs = (cfg.intervalMs < 5000) ? 5000 : cfg.intervalMs;
+
+        if (cfg.enabled && TelemetryStore::instance().mounted()) {
+            static DevicePayload snap;
+            snap.clear();
+            if (xSemaphoreTake(gPayloadMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+                snap = gSharedPayload;
+                xSemaphoreGive(gPayloadMutex);
+            }
+
+            float co2 = 0, temp = 0, rh = 0, lux = 0;
+            const bool hasCo2  = snap.getFloat("co2", co2);
+            const bool hasTemp = snap.getFloat("temperature", temp);
+            const bool hasRh   = snap.getFloat("humidity", rh);
+            const bool hasLux  = snap.getFloat("illuminance", lux);
+
+            const BatteryMonitor& bat = BatteryMonitor::instance();
+            const String mv = bat.valid()
+                                ? String((int)(bat.voltage() * 1000.0f + 0.5f))
+                                : String("null");
+
+            String line = String("{\"up\":") + String(millis() / 1000UL)
+                        + ",\"boot\":" + String(TelemetryStore::instance().boot())
+                        + ",\"co2\":"  + telNum(hasCo2,  co2,  0)
+                        + ",\"temp\":" + telNum(hasTemp, temp, 1)
+                        + ",\"rh\":"   + telNum(hasRh,   rh,   1)
+                        + ",\"lux\":"  + telNum(hasLux,  lux,  1)
+                        + ",\"mv\":"   + mv
+                        + "}";
+
+            TelemetryStore::instance().append(line, cfg.maxBytes);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(intervalMs));
     }
 }
 

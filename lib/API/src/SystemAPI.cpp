@@ -45,6 +45,7 @@ static bool sysAccumBody(AsyncWebServerRequest* req,
 static String configSectionToJSON(const String& section) {
     const char* path = nullptr;
     if (section == "wifi")              path = WiFiConfig::FILE;
+    else if (section == "telemetry")    path = TelemetryConfig::FILE;
     else if (section == "integrations") path = IntegrationsConfig::FILE;
     else if (section == "hardware")     path = HardwareConfig::FILE;
     else if (section == "device")       path = DeviceConfig::FILE;
@@ -85,6 +86,14 @@ static bool applyConfigSection(const String& section, const String& body) {
         if (doc["password"].is<const char*>())   cfg.wifi.password   = doc["password"].as<String>();
         if (doc["apPassword"].is<const char*>()) cfg.wifi.apPassword = doc["apPassword"].as<String>();
         return cfg.wifi.save();
+    }
+    if (section == "telemetry") {
+        if (doc["enabled"].is<bool>()) cfg.telemetry.enabled = doc["enabled"].as<bool>();
+        cfg.telemetry.intervalMs = doc["intervalMs"] | cfg.telemetry.intervalMs;
+        cfg.telemetry.maxBytes   = doc["maxBytes"]   | cfg.telemetry.maxBytes;
+        // Нижняя граница периода: чаще раза в 5 с историю писать бессмысленно.
+        if (cfg.telemetry.intervalMs < 5000) cfg.telemetry.intervalMs = 5000;
+        return cfg.telemetry.save();
     }
     if (section == "integrations") {
         cfg.integrations.servers.clear();

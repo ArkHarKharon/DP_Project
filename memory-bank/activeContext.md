@@ -4,7 +4,37 @@
 
 ## 1. Текущий фокус
 
-**Рабочий срез на 2026-12-27:** диагностика памяти (прошивка 0.4.13, ФС
+**Рабочий срез на 2026-12-27 (вечер):** история измерений в отдельном разделе
+`telemetry` (прошивка 0.4.14, ФС `27.12.2026.13.19`).
+
+- Своя таблица разделов `partitions/heltec_v4_16mb.csv`: `app0`/`app1` по 2 МБ,
+  `telemetry` 9.875 МБ @0x410000, `spiffs` 2 МБ @0xDF0000 (UI), `coredump` 64 КБ;
+  `nvs`/`otadata`/`coredump` на прежних смещениях — Wi-Fi и конфиг пережили
+  переход. Ловушки: подтип `telemetry` — тоже `spiffs` (0x82), поэтому в
+  `OtaManager` для `U_SPIFFS` передаётся метка `"spiffs"`; `telemetry` обязан
+  идти в CSV **раньше** `spiffs` (PlatformIO берёт ПОСЛЕДНИЙ раздел ФС для
+  `buildfs`); комментарии в CSV — только ASCII (платформа читает файл в cp1251).
+- `lib/Telemetry`: `TelemetryStore` (свой `fs::LittleFSFS` в `/tel`, кольцо
+  сегментов `/seg_00001.jsonl` по 512 КБ, `append`/`trim`/`clear`/`info`,
+  мьютекс `_mtx`) и `TelemetryReader` (chunked-отдача). Строка JSONL:
+  `{"up":172800,"boot":3,"co2":612,"temp":21.4,"rh":48.2,"lux":55.3,"mv":3740}`;
+  72–74 Б на строку, 720 точек/сутки ≈ 52 КБ, лимит 2 МБ ≈ 38 суток.
+- Задача `telemetryTask` (core 1, стек 4096, приоритет 1): первая точка через
+  10 с (BatteryMonitor набирает окно), далее раз в `telemetry.intervalMs`
+  (120 000 мс). Секция конфига `telemetry` (`enabled`, `intervalMs`, `maxBytes`).
+- `TelemetryAPI`: `/api/telemetry/info`, `/api/telemetry?tail=N|all=1` (ndjson,
+  chunked), `POST /api/telemetry/clear`.
+- Прошито: USB `upload` 48.18 с + `uploadfs` 35.09 с (таблица + ФС), затем OTA:
+  FW 1 188 080 Б (`app1 → app0`), ФС 2 097 152 Б; версия `27.12.2026.13.19`.
+  На устройстве: `mounted:true`, `totalBytes 10354688`, `freeSketchSpace`
+  2 097 152, `fs` 98 304 / 2 097 152. История переживает OTA ФС (boot 5 → 6) —
+  проверено на железе; `?tail`, `?all=1`, `clear` работают.
+- Баг: `dir.openNextFile()` в LittleFS отдаёт имена без ведущего `/` — `open()`
+  склеивал `/tel` + `seg_…`; поправлено нормализацией в `scan()`.
+- Не проверено: ротация сегмента и обрезка по `maxBytes` (только логика);
+  блока истории в веб-интерфейсе нет.
+
+**Рабочий срез на 2026-12-27 (день):** диагностика памяти (прошивка 0.4.13, ФС
 `27.12.2026.12.37`), устройство в сети по `192.168.1.15` (SSID `Mila`).
 
 - `GET /api/system/status` отдаёт запас памяти: `heapSize`, `psramSize`,

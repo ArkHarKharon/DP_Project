@@ -48,7 +48,8 @@
 |---|---|
 | Инфраструктура | `BoardPins`, `AppConfig`, `NVSStorage`, `FlashDebug` (заготовка, не подключён) |
 | Сеть | `WiFiManager`, `HttpServer` |
-| API | `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI` |
+| API | `OtaAPI`, `SystemAPI`, `ObjectsAPI`, `TransportAPI`, `TestingAPI`, `TelemetryAPI` |
+| История измерений | `Telemetry` (`TelemetryStore`, `TelemetryReader`) — JSONL-кольцо в разделе `telemetry` |
 | OTA | `OtaManager` (HTTP-загрузка образа и ArduinoOTA/espota) |
 | Объектная модель | `DeviceObjects` (`AbstractDeviceObject`, `ObjectRegistry`, `RelayObject`, `VarFloatObject`, `VarBoolObject`, `Bh1750Object`), `ObjectManager` |
 | Телеметрия | `DevicePayload`, `Transports` (`ITransport`, `HttpTransport`) |
@@ -65,6 +66,7 @@
 | `httpTelemetryTask` | 0 | 2 | 4096 | Ждёт `gWifiSendTrigger` с таймаутом `wiFiTxIntervalMs` или выдерживает интервал; отправляет непустой снимок через `HttpTransport`. |
 | `netCheckTask` | 0 | 0 | 4096 | Каждые 30 с вызывает `WiFiManager::checkAndReconnect()`. |
 | `otaTask` | 0 | 1 | 6144 | Каждые 20 мс `OtaManager::handle()`: при первом `WL_CONNECTED` поднимает ArduinoOTA (espota, UDP 3232), далее `handle()`; на время передачи прошивки блокируется внутри `_runUpdate()`. HTTP-OTA идёт через async-сервер и этой задачи не касается. |
+| `telemetryTask` | 1 | 1 | 4096 | История измерений: первая точка через 10 с после старта (BatteryMonitor набирает окно), далее раз в `telemetry.intervalMs` (по умолчанию 120 000 мс) пишет строку JSONL в раздел `telemetry` (`TelemetryStore::append`). Значения — из `gSharedPayload` под `gPayloadMutex` и `BatteryMonitor`; нет данных → `null`. Выключено (`telemetry.enabled = false`) — не пишет. |
 
 ## 5. Поток данных
 
@@ -96,7 +98,7 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 ## 6. HTTP-слой
 
 - `HttpServer` владеет единственным `AsyncWebServer` на порту 80.
-- Порядок регистрации: `SystemAPI` → `ObjectsAPI` → `TransportAPI` → `TestingAPI`.
+- Порядок регистрации: `OtaAPI` → `SystemAPI` → `ObjectsAPI` → `TransportAPI` → `TestingAPI` → `TelemetryAPI`.
 - Статика отдаётся из LittleFS; при наличии `.gz`-файла используется сжатая версия.
 - Все GET вне `/api/` возвращают `index.html` (SPA fallback).
 - Неизвестные `/api/*` возвращают JSON 404.
@@ -106,15 +108,23 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 
 | Данные | Хранилище |
 |---|---|
-| Секции конфигурации (`device`, `wifi`, `timeouts`, `integrations`, `hardware`) | NVS, пространство `config` |
+| Секции конфигурации (`device`, `wifi`, `timeouts`, `telemetry`, `integrations`, `hardware`) | NVS, пространство `config` |
 | Объекты | LittleFS, `/config/objects.json` |
 | Версия сборки | LittleFS, `/config/version.json` |
 | Подмена телеметрии | LittleFS, `/config/overridedPayload.json` |
-| Веб-ассеты | LittleFS: `index.html`, `bundle.js`, `style.css` (+ `.gz`) |
+| История измерений | Отдельный раздел LittleFS `telemetry` (точка монтирования `/tel`), файлы `/seg_00001.jsonl` … |
+| Веб-ассеты | LittleFS (раздел `spiffs`): `index.html`, `bundle.js`, `style.css` (+ `.gz`) |
 
 - `AppConfig::loadAll()` загружает секции из NVS; при отсутствии ключей создаёт значения по умолчанию.
 - `ObjectManager::loadFromLittleFS()` читает массив объектов и создаёт их через `ObjectRegistry`.
 - NVS и LittleFS дополняют друг друга: NVS хранит настройки, LittleFS — объекты и статику.
+- Таблица разделов — своя: `partitions/heltec_v4_16mb.csv` (`board_build.partitions`
+  в `platformio.ini`): `app0`/`app1` по 2 МБ, `telemetry` 9.875 МБ, `spiffs` 2 МБ,
+  `coredump` 64 КБ; `nvs`/`otadata`/`coredump` — на смещениях `default_16MB.csv`.
+  `telemetry` и `spiffs` имеют один подтип (0x82), поэтому: в таблице `telemetry`
+  идёт **раньше** `spiffs` (PlatformIO берёт последний раздел ФС для `buildfs`), а
+  `OtaManager` для `U_SPIFFS` передаёт явную метку `"spiffs"`.
+- Смена таблицы разделов по OTA не применяется — нужна прошивка по USB.
 
 ## 8. Синхронизация и память
 
@@ -181,10 +191,10 @@ gSharedPayload ──► httpTelemetryTask ──► HttpTransport ──► POS
 
 ## 12. OTA (обновление по сети)
 
-Прошивка и файловая система обновляются без USB. Таблица разделов уже
-OTA-совместима — `default_16MB.csv`: `otadata` (0xe000), `app0` (0x10000, 6.25 МБ),
-`app1` (0x650000, 6.25 МБ), `spiffs` (0xc90000, 3.56 МБ; туда пишется
-`littlefs.bin`). Менять таблицу и перепрошивать загрузчик не нужно.
+Прошивка и файловая система обновляются без USB. Таблица разделов —
+`partitions/heltec_v4_16mb.csv`, она OTA-совместима: `otadata` (0xe000),
+`app0` (0x10000, 2 МБ), `app1` (0x210000, 2 МБ), `telemetry` (0x410000, 9.875 МБ),
+`spiffs` (0xdf0000, 2 МБ; сюда пишется `littlefs.bin`).
 
 | Транспорт | Что обновляет | Как запустить |
 |---|---|---|
@@ -195,7 +205,9 @@ OTA-совместима — `default_16MB.csv`: `otadata` (0xe000), `app0` (0x1
   (`ESPAsyncWebServer`), и каждый чанк сразу уходит в `Update.write()` — в куче
   образ не буферизуется (прошивка ≈ 1.1 МБ, ФС ≈ 3.5 МБ).
   `target=fw` → `Update.begin(size, U_FLASH)` (следующий OTA-раздел),
-  `target=fs` → `Update.begin(size, U_SPIFFS)` (раздел `spiffs`).
+  `target=fs` → `Update.begin(size, U_SPIFFS, -1, LOW, "spiffs")` — метка
+  обязательна: подтип `spiffs` (0x82) есть и у раздела `telemetry`, а без метки
+  `U_SPIFFS` берёт первый по адресу.
 - **Прогресс.** `OtaManager` выставляет `OledManager::setOtaProgress()`; пока
   прогресс активен, `updateDisplay()` рисует только кадр `FOTA/SOTA` + процент
   (`displayOTAPercent`), ротация и авто-выключение экрана отключены. В Serial —
@@ -215,3 +227,47 @@ OTA-совместима — `default_16MB.csv`: `otadata` (0xe000), `app0` (0x1
   Остальные маршруты API по-прежнему без аутентификации (открытый вопрос).
 - **Что не входит:** обновление по внешнему URL (pull), подпись образа, массовое
   обновление, откат по неработоспособности.
+
+## 13. История измерений (раздел `telemetry`)
+
+Отдельный раздел LittleFS (9.875 МБ) — чтобы обновление ФС по OTA (`target=fs`) не
+стирало историю: `U_SPIFFS` пишет только раздел `spiffs`.
+
+| Что | Значение |
+|---|---|
+| Раздел / метка | `telemetry` (подтип `spiffs`, 0x82) |
+| Точка монтирования | `/tel` — собственный экземпляр `fs::LittleFSFS`; глобальный `LittleFS` остаётся на `spiffs` |
+| Формат | JSONL, строка на снимок: `{"up":…,"boot":…,"co2":…,"temp":…,"rh":…,"lux":…,"mv":…}` |
+| Файлы | `/seg_00001.jsonl` … (ротация по `SEGMENT_BYTES` = 512 КБ ≈ 9.6 суток при периоде 2 мин) |
+| Кольцо | при превышении `telemetry.maxBytes` (по умолчанию 2 МБ ≈ 38 суток) удаляется самый старый сегмент |
+| Период | `telemetry.intervalMs` (по умолчанию 120 000 мс); `telemetry.enabled` — вкл/выкл |
+| Метаданные | не хранятся: при старте `begin()` перечитывает каталог (имена, размеры, число строк) |
+| Счётчик загрузок | NVS, namespace `telemetry`, ключ `boot` (+1 на старте) |
+| API | `GET /api/telemetry/info`, `GET /api/telemetry?tail=N\|all=1`, `POST /api/telemetry/clear` |
+
+- Запись — `TelemetryStore::append()` из `telemetryTask`: `open("a")` + `print(line)`
+  + `close()` на каждую точку (720 записей/сутки; при просадке питания теряется
+  максимум последняя строка).
+- Мьютекс `_mtx` в `TelemetryStore` защищает список сегментов и счётчики: пишет
+  задача, читают и чистят обработчики HTTP.
+- Чтение — `TelemetryReader` (chunked-ответ): идёт по сегментам от старых к новым,
+  пропускает `skip` строк и отдаёт не больше `limit`.
+- `TelemetryStore::begin()` вызывается в `setup()` после `LittleFS.begin()` и
+  `AppConfig::loadAll()`; `telemetryTask` добавляется в `RTOSManager` последней.
+- Терять историю могут: `POST /api/telemetry/clear`, форматирование раздела
+  (`formatOnFail` при сбое монтирования), перепрошивка раздела по USB.
+- Время в записи — `up` (uptime) + `boot`: абсолютное время сопоставляет клиент
+  (RTC/NTP нет).
+- `LittleFS`/`dir.openNextFile()` отдаёт имена **без ведущего `/`** — `TelemetryStore`
+  нормализует путь, иначе `open()`/`remove()` у `FSImpl` склеивают точку
+  монтирования с именем и файл не находится (проверено на устройстве).
+
+### Как перейти на таблицу с `telemetry`
+
+1. `pio run -e heltec_wifi_lora_32_V4` и `-t buildfs` → `partitions.bin`,
+   `bootloader.bin`, `firmware.bin`, `littlefs.bin` (2 МБ).
+2. USB: `-t upload` (загрузчик + таблица + прошивка), затем `-t uploadfs`
+   (ФС на новое смещение `0xdf0000`).
+3. `nvs` не трогается — конфиг сохраняется; `telemetry` отформатируется при первом
+   монтировании; `otadata` переинициализируется (старт с `app0`).
+4. Дальше — OTA прошивки и ФС как обычно.

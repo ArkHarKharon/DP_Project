@@ -61,6 +61,7 @@ void AppConfig::loadAll() {
     timeouts.load();
     device.load();
     wifi.load();
+    telemetry.load();
     integrations.load();
     hardware.load();
     Serial.println("[AppConfig] OK");
@@ -139,6 +140,30 @@ bool WiFiConfig::save() const {
     doc["password"]   = password;
     doc["apSsid"]     = apSsid;
     doc["apPassword"] = apPassword;
+    return AppConfig::saveJSON(NVS_KEY, FILE, doc);
+}
+
+// ================================================================== //
+//  TelemetryConfig                                                   //
+// ================================================================== //
+bool TelemetryConfig::load() {
+    JsonDocument doc;
+    if (!AppConfig::loadJSON(NVS_KEY, FILE, doc) || !NVSStorage::instance().isKeyExists("config", NVS_KEY)) {
+        Serial.printf("[AppConfig] %s не найден, дефолты\n", FILE);
+        return save();
+    }
+    enabled    = doc["enabled"]    | enabled;
+    intervalMs = doc["intervalMs"] | intervalMs;
+    maxBytes   = doc["maxBytes"]   | maxBytes;
+    Serial.println("[AppConfig] Telemetry: " + doc.as<String>());
+    return true;
+}
+
+bool TelemetryConfig::save() const {
+    JsonDocument doc;
+    doc["enabled"]    = enabled;
+    doc["intervalMs"] = intervalMs;
+    doc["maxBytes"]   = maxBytes;
     return AppConfig::saveJSON(NVS_KEY, FILE, doc);
 }
 

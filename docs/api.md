@@ -86,8 +86,10 @@
   `sketchSize` — размер образа прошивки, `freeSketchSpace` — размер следующего
   OTA-раздела, доступный под образ (6 553 600 Б, а не «остаток»).
   `fs.usedBytes` / `fs.totalBytes` — занято/всего в разделе LittleFS
-  (`3 538 944 Б` = 3.375 МБ; занято 92–98 КБ, т.е. ~2.7 % — веб-ассеты и
-  конфиги; значение меняется на блок после перезаписи ФС).
+  (`2 097 152 Б` = 2 МБ после перехода на `partitions/heltec_v4_16mb.csv`;
+  занято ~96 КБ, т.е. ~4.6 % — веб-ассеты и `config`; значение меняется на
+  блок после перезаписи ФС). История измерений в этот раздел не входит — она
+  в разделе `telemetry` (`GET /api/telemetry/info`).
 - Диагностика энергосбережения — блок `wifi`: `psMode` — фактический режим
   Wi-Fi power save из драйвера (`esp_wifi_get_ps()`: `0` = `none`,
   `1` = `min_modem`, `2` = `max_modem`, `-1` = ошибка вызова), `psModeName` — то же
@@ -133,7 +135,8 @@
 
 ### GET /api/config?section=<section>
 
-Допустимые секции: `wifi`, `device`, `timeouts`, `integrations`, `hardware`.
+Допустимые секции: `wifi`, `device`, `timeouts`, `telemetry`, `integrations`,
+`hardware`.
 Возвращает JSON секции. При неизвестной секции — `{"status":"error","msg":"unknown section"}`.
 
 ### POST /api/config?section=<section>
@@ -147,6 +150,7 @@
 | `device` | `deviceName`, `sendPayloadMode` (поле `isOverridePayloadMode` не применяется) |
 | `timeouts` | `objectsReadTimeoutMs`, `wiFiTxIntervalMs` |
 | `integrations` | `servers[]` c полями `url`, `token` |
+| `telemetry` | `enabled`, `intervalMs` (не меньше 5000), `maxBytes` (`0` — без обрезки) |
 | `hardware` | объект `rs485` с полями `tx`, `rx`, `de`, `re`, `uart`, `baud`, `auto_tx` |
 
 ---
@@ -509,7 +513,72 @@ curl.exe -X POST -H "Content-Type: application/octet-stream" -H "X-OTA-Token: se
 
 ---
 
-## 7. Формат ошибок
+## 7. TelemetryAPI
+
+История измерений — отдельный раздел LittleFS `telemetry` (см.
+`partitions/heltec_v4_16mb.csv`, `docs/architecture.md` §13). Формат строк —
+JSONL, одна строка на снимок:
+
+```json
+{"up":172800,"boot":3,"co2":612,"temp":21.4,"rh":48.2,"lux":55.3,"mv":3740}
+```
+
+`up` — `uptime`, с; `boot` — номер загрузки (счётчик в NVS, растёт на 1 при
+старте); `co2`/`temp`/`rh`/`lux` — переменные `co2`/`temperature`/`humidity`/
+`illuminance`; `mv` — напряжение батареи, мВ. Нет данных — `null` (ключ
+остаётся). Ключи и их порядок фиксированы.
+
+| Метод | Маршрут | Назначение |
+|---|---|---|
+| GET | `/api/telemetry/info` | Состояние кольца и настройки секции `telemetry` |
+| GET | `/api/telemetry?tail=N` | Последние N строк (`application/x-ndjson`, chunked) |
+| GET | `/api/telemetry?all=1` | Весь лог, старые → новые (chunked) |
+| POST | `/api/telemetry/clear` | Удалить все сегменты |
+
+### GET /api/telemetry/info
+
+```json
+{
+  "mounted": true,
+  "enabled": true,
+  "intervalMs": 120000,
+  "maxBytes": 2097152,
+  "records": 42,
+  "bytes": 3080,
+  "segments": 1,
+  "totalBytes": 10354688,
+  "usedBytes": 8192,
+  "boot": 6,
+  "lastUp": 5031
+}
+```
+
+- `mounted` — раздел смонтирован (`false` — дальше поля нулевые);
+- `enabled`, `intervalMs`, `maxBytes` — текущие значения секции `telemetry`;
+- `records` / `bytes` / `segments` — строк и байт в кольце, число сегментов;
+- `totalBytes` / `usedBytes` — размер раздела `telemetry` и занятое LittleFS;
+- `boot` — номер текущей загрузки, `lastUp` — `up` последней записи (`0` — записей нет).
+
+`intervalMs` применяется со следующей итерации задачи `telemetryTask` (текущий
+сон не прерывается).
+
+### GET /api/telemetry
+
+- `tail=N` — последние N строк (по умолчанию 200, максимум 1000);
+- `all=1` — весь лог от старых файлов к новым (прерывает `tail`).
+
+Ответ отдаётся chunked (`TelemetryReader` читает сегменты по частям, лог в кучу
+не собирается), `Content-Type: application/x-ndjson`, `Cache-Control: no-store`.
+Раздел не смонтирован — `503 {"status":"error","msg":"telemetry partition not mounted"}`.
+
+### POST /api/telemetry/clear
+
+`200 {"status":"ok"}` — все сегменты удалены, счётчики сброшены.
+`500 {"status":"error","msg":"clear failed"}` — не удалось удалить файл.
+
+---
+
+## 8. Формат ошибок
 
 ```json
 { "status": "error", "msg": "краткое описание" }
@@ -522,7 +591,7 @@ curl.exe -X POST -H "Content-Type: application/octet-stream" -H "X-OTA-Token: se
 
 ---
 
-## 8. Ограничения текущей реализации
+## 9. Ограничения текущей реализации
 
 - Добавление объекта выполняется через `POST /api/nocode/objects/add` (один объект)
   или `POST /api/nocode/objects/replace` (полная замена набора).

@@ -19,6 +19,7 @@
 //    wifi         — WiFi SSID/пароль, AP-настройки
 //    integrations — HTTP-серверы телеметрии
 //    timeouts     — интервалы опроса и отправки
+//    telemetry    — история измерений (вкл/выкл, период, предел кольца)
 //    hardware     — RS485 пины, UART
 
 enum SendPayloadMode {
@@ -48,6 +49,17 @@ struct TimeOutsConfig {
 
     static constexpr const char* NVS_KEY = "timeouts";
     static constexpr const char* FILE = "/config/timeouts.json";
+    bool load();
+    bool save() const;
+};
+
+struct TelemetryConfig {
+    bool     enabled    = true;                // писать историю измерений
+    uint32_t intervalMs = 120000;              // период точки, мс (2 минуты)
+    uint32_t maxBytes   = 2 * 1024 * 1024;     // предел кольца, байт (2 МБ ≈ 38 суток)
+
+    static constexpr const char* NVS_KEY = "telemetry";
+    static constexpr const char* FILE = "/config/telemetry.json";
     bool load();
     bool save() const;
 };
@@ -105,6 +117,7 @@ public:
     TimeOutsConfig     timeouts;
     DeviceConfig       device;
     WiFiConfig         wifi;
+    TelemetryConfig    telemetry;
     IntegrationsConfig integrations;
     HardwareConfig     hardware;
 

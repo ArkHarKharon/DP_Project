@@ -18,6 +18,7 @@
 //                                                                    //
 //  core 1 (logic/hardware):                                          //
 //    objectReadTask    — опрос датчиков + FORCE-режимы               //
+//    telemetryTask     — запись истории измерений в раздел telemetry //
 //    oledTask          — обновление дисплея                          //
 // ================================================================== //
 
@@ -46,6 +47,7 @@ public:
 
     // ---- Системные задачи ----------------------------------------
     static void objectReadTask  (void* pvParams);  // core 1
+    static void telemetryTask   (void* pvParams);  // core 1: история в раздел telemetry
     static void oledTask        (void* pvParams);  // core 1
     static void httpTelemetryTask(void* pvParams); // core 0
     static void netCheckTask    (void* pvParams);  // core 0
