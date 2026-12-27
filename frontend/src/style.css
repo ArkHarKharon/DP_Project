@@ -67,7 +67,9 @@ body {
 
 .content {
     margin-left: 220px;
-    padding: 20px;
+    /* нижний отступ — чтобы фиксированная кнопка «Сохранить» не перекрывала
+       последние строки таблиц */
+    padding: 20px 20px 76px;
 }
 
 .tab-content {
@@ -403,6 +405,74 @@ body {
     border-radius: 4px;
     overflow-x: auto;
     font-size: 12px;
+}
+
+/* --- Вкладка «История» ----------------------------------------- */
+
+/* Канвасы истории — во всю ширину карточки, как у графика «Питания»
+   (без этого правила canvas остаётся 300×180 и график прижат к левому краю). */
+#historyChartMv,
+#historyChartLux {
+    width: 100%;
+    height: 180px;
+    display: block;
+}
+
+/* «Последние точки»: числовые колонки по правому краю, ровные цифры,
+   горизонтальные линии вместо полной сетки, зебра по строкам. */
+.hist-table {
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-table th,
+.hist-table td {
+    border: none;
+    border-bottom: 1px solid #eee;
+    padding: 6px 10px;
+}
+
+.hist-table thead th {
+    border-bottom: 2px solid #ddd;
+    background: #f7f7f7;
+}
+
+.hist-table th.num,
+.hist-table td.num,
+.hist-table th.dur,
+.hist-table td.dur {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.hist-table td.time {
+    white-space: nowrap;
+}
+
+.hist-table tbody tr:nth-child(even) {
+    background: #fafafa;
+}
+
+.hist-table tbody tr:hover {
+    background: #f0f7fd;
+}
+
+.hist-table .na {
+    color: #bbb;
+}
+
+.hist-help {
+    margin: 0 0 16px;
+}
+
+.hist-help summary {
+    cursor: pointer;
+    color: #666;
+    font-size: 13px;
+}
+
+.tab-head h2 {
+    margin: 0;
+    font-size: 18px;
 }
 
 @media (max-width: 768px) {

@@ -167,11 +167,20 @@
                 </div>
             </div>
             <p class="hint">
-                История пишется на устройство в отдельный раздел LittleFS <code>telemetry</code> (9.875 МБ)
-                и переживает обновление ФС: строки JSONL в <code>GET /api/telemetry?tail=N</code>
-                (<code>up</code> — uptime, <code>boot</code> — номер загрузки, <code>mv</code> — мВ батареи).
-                Период и глубина — секция <code>telemetry</code>; при 2 минутах лимит 2 МБ ≈ 38 суток.
+                История пишется на устройство, в раздел LittleFS <code>telemetry</code> (9.875 МБ), и
+                переживает обновление ФС. «—» в колонке «время» — строки, записанные до синхронизации
+                часов платы.
             </p>
+            <details class="power-raw hist-help">
+                <summary>Как читать графики и строки</summary>
+                <p class="hint">
+                    Строка JSONL: <code>{"up":…,"boot":…,"epoch":…,"co2":…,"temp":…,"rh":…,"lux":…,"mv":…}</code>,
+                    где <code>up</code> — uptime, <code>boot</code> — номер загрузки, <code>epoch</code> —
+                    UTC-секунды, <code>mv</code> — мВ батареи. Точки на графиках идут в порядке записи
+                    (uptime сбрасывается на каждой загрузке), красный пунктир — граница загрузки.
+                    Период и глубина — секция <code>telemetry</code>; при 2 минутах лимит 2 МБ ≈ 32 суток.
+                </p>
+            </details>
 
             <div class="power-grid">
                 <section class="power-card">
@@ -223,17 +232,19 @@
             </div>
             <div class="power-chart-legend" id="historyChartLuxLegend">— нет данных —</div>
 
-            <h2>Последние точки</h2>
+            <div class="tab-head">
+                <h2>Последние точки</h2>
+                <div class="power-controls">
+                    <label title="Показать все строки вместо последних 20">
+                        <input type="checkbox" id="historyShowAll"> все 50
+                    </label>
+                </div>
+            </div>
             <div class="table-wrap">
-                <table class="var-table" id="historyTable">
-                    <thead>
-                    <tr>
-                        <th>время</th><th>uptime</th><th>boot</th><th>CO₂, ppm</th><th>T, °C</th>
-                        <th>RH, %</th><th>Lux</th><th>Батарея, В</th>
-                    </tr>
-                    </thead>
+                <table class="var-table hist-table" id="historyTable">
+                    <thead></thead>
                     <tbody>
-                    <tr><td class="empty-row" colspan="8">— нет данных —</td></tr>
+                    <tr><td class="empty-row">— нет данных —</td></tr>
                     </tbody>
                 </table>
             </div>

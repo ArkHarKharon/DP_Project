@@ -727,6 +727,46 @@ function drawSeriesChart(points, opts) {
         });
     }
 
+    // Границы загрузок (для истории): uptime сбрасывается на каждом boot, поэтому
+    // соседние загрузки отделяем пунктиром и подписываем сегмент «bN».
+    if (opts.bootMarks && opts.ordinal) {
+        ctx.save();
+        ctx.font = '10px Arial, sans-serif';
+        let segStart = 0;
+        for (let i = 1; i <= pts.length; i++) {
+            const brk = (i === pts.length) || (pts[i].boot !== pts[i - 1].boot);
+            if (!brk) continue;
+            if (i < pts.length) {
+                const x = (xOf(pts[i - 1], i - 1) + xOf(pts[i], i)) / 2;
+                ctx.strokeStyle = '#e07a5f';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(x, padT);
+                ctx.lineTo(x, padT + plotH);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            // Подпись сегмента — только если он занимает хотя бы 40 px, иначе
+            // короткие загрузки (1–2 точки) дают кашу из «b9 b10 b11 b12».
+            const mid = Math.floor((segStart + i - 1) / 2);
+            const label = `b${pts[mid].boot ?? '?'}`;
+            const segWidth = xOf(pts[i - 1], i - 1) - xOf(pts[segStart], segStart);
+            if (segWidth >= 40) {
+                const lx = xOf(pts[mid], mid) - 6;
+                const ly = padT + 10;
+                // белая обводка — чтобы подпись читалась поверх линии графика
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+                ctx.strokeText(label, lx, ly);
+                ctx.fillStyle = '#999';
+                ctx.fillText(label, lx, ly);
+            }
+            segStart = i;
+        }
+        ctx.restore();
+    }
+
     const xLabel = opts.xLabel || ((p) => String(p.t));
     ctx.fillStyle = '#888';
     ctx.fillText(xLabel(pts[0]), padL, cssH - 6);
@@ -756,18 +796,21 @@ function drawPowerChart(list, uptimeBased = false) {
         color: '#3498db',
         minSpan: 0.05,
         ordinal: uptimeBased,
+        bootMarks: uptimeBased,
         xLabel: uptimeBased
             ? (p) => (p.epoch ? fmtClockShort(p.epoch)
                               : `${fmtUptime(p.t)} (b${p.boot ?? '?'})`)
             : (p) => new Date(Number(p.t)).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
+            const avg = ys.reduce((s, v) => s + v, 0) / ys.length;
             const boots = new Set(pts.map(p => p.boot)).size;
             const tail = uptimeBased
                 ? ` (история устройства${boots > 1 ? `, загрузок: ${boots}` : ''})`
                 : '';
             return `точек: ${pts.length}, ` +
-                `${Math.min(...ys).toFixed(2)}…${Math.max(...ys).toFixed(2)} В${tail}`;
+                `${Math.min(...ys).toFixed(2)}…${Math.max(...ys).toFixed(2)} В, ` +
+                `ср. ${avg.toFixed(2)}${tail}`;
         }
     });
 }
@@ -911,8 +954,6 @@ function stopPowerAutoRefresh() {
 //  графики напряжения и освещённости и таблицу последних точек.
 // ------------------------------------------------------------------
 
-const HISTORY_TABLE_ROWS = 50;      // строк в таблице «Последние точки»
-
 let historyRows = [];               // последние полученные точки (для resize)
 
 function fmtBytes(n) {
@@ -978,34 +1019,66 @@ function renderHistoryInfo(info) {
         : 'не синхронизированы — SNTP недоступен, время выставит браузер/приложение');
 }
 
+const HISTORY_TABLE_ROWS = 50;      // максимум строк в таблице «Последние точки»
+const HISTORY_TABLE_DEFAULT = 20;   // сколько показывать без «все 50»
+
+// Колонки таблицы точек. data: true — колонка датчика: её прячем, если во всём
+// окне нет ни одного значения (например, CO₂ / T / RH, пока таких датчиков нет).
+const HISTORY_COLUMNS = [
+    { key: 'time', title: 'время', kind: 'time',
+      value: (r) => ((r.epoch !== null && r.epoch !== undefined) ? fmtClock(r.epoch) : null) },
+    { key: 'up', title: 'uptime', kind: 'dur', value: (r) => fmtUptime(r.up) },
+    { key: 'boot', title: 'boot', kind: 'num', digits: 0, value: (r) => (r.boot ?? null) },
+    { key: 'co2', title: 'CO₂, ppm', kind: 'num', data: true, digits: 0, value: (r) => r.co2 },
+    { key: 'temp', title: 'T, °C', kind: 'num', data: true, digits: 1, value: (r) => r.temp },
+    { key: 'rh', title: 'RH, %', kind: 'num', data: true, digits: 1, value: (r) => r.rh },
+    { key: 'lux', title: 'Lux, лк', kind: 'num', data: true, digits: 1, value: (r) => r.lux },
+    { key: 'mv', title: 'Батарея, В', kind: 'num', data: true, digits: 2,
+      value: (r) => ((r.mv === null || r.mv === undefined) ? null : Number(r.mv) / 1000) },
+];
+
+// Текст ячейки или null (нет данных). В ячейках только числа и время — innerHTML безопасен.
+function histCellText(col, r) {
+    const v = col.value(r);
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return isFinite(v) ? v.toFixed(col.digits ?? 0) : null;
+    return String(v);
+}
+
 function renderHistoryTable(rows) {
-    const tbody = document.querySelector('#historyTable tbody');
-    if (!tbody) return;
+    const table = document.getElementById('historyTable');
+    if (!table) return;
+    const thead = table.querySelector('thead');
+    const tbody = table.querySelector('tbody');
 
     const list = Array.isArray(rows) ? rows : [];
     if (list.length === 0) {
-        tbody.innerHTML = '<tr><td class="empty-row" colspan="8">— нет данных —</td></tr>';
+        if (thead) thead.innerHTML = '';
+        if (tbody) tbody.innerHTML = '<tr><td class="empty-row">— нет данных —</td></tr>';
         return;
     }
 
-    const num = (v, digits) => (v === null || v === undefined || !isFinite(Number(v)))
-        ? '—' : Number(v).toFixed(digits);
-    const volts = (v) => (v === null || v === undefined || !isFinite(Number(v)))
-        ? '—' : (Number(v) / 1000).toFixed(2);
+    // Служебные колонки (время / uptime / boot) — всегда, колонки датчиков —
+    // только если в окне есть хотя бы одно значение.
+    const cols = HISTORY_COLUMNS.filter(col => !col.data ||
+        list.some(r => histCellText(col, r) !== null));
 
-    // Новые сверху, не больше HISTORY_TABLE_ROWS строк: в таблице только числа
-    // и время, поэтому innerHTML безопасен.
-    const tail = list.slice(-HISTORY_TABLE_ROWS).reverse();
-    tbody.innerHTML = tail.map(r => {
-        const cells = [
-            (r.epoch !== null && r.epoch !== undefined) ? fmtClock(r.epoch) : '—',
-            fmtUptime(r.up),
-            (r.boot !== undefined && r.boot !== null) ? String(r.boot) : '—',
-            num(r.co2, 0), num(r.temp, 1), num(r.rh, 1), num(r.lux, 1),
-            volts(r.mv)
-        ];
-        return `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
-    }).join('');
+    const showAll = !!document.getElementById('historyShowAll')?.checked;
+    const limit = showAll ? HISTORY_TABLE_ROWS : HISTORY_TABLE_DEFAULT;
+    const tail = list.slice(-limit).reverse();   // новые сверху
+
+    if (thead) {
+        thead.innerHTML = `<tr>${cols.map(col =>
+            `<th class="${col.kind}">${col.title}</th>`).join('')}</tr>`;
+    }
+    if (tbody) {
+        tbody.innerHTML = tail.map(r => `<tr>${cols.map(col => {
+            const text = histCellText(col, r);
+            return text === null
+                ? `<td class="${col.kind}"><span class="na">—</span></td>`
+                : `<td class="${col.kind}">${text}</td>`;
+        }).join('')}</tr>`).join('');
+    }
 }
 
 function renderHistoryCharts(rows) {
@@ -1028,12 +1101,14 @@ function renderHistoryCharts(rows) {
         color: '#3498db',
         minSpan: 0.05,
         ordinal: true,
+        bootMarks: true,
         xLabel,
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
+            const avg = ys.reduce((s, v) => s + v, 0) / ys.length;
             return `точек: ${pts.length}, ` +
                 `${Math.min(...ys).toFixed(2)}…${Math.max(...ys).toFixed(2)} В, ` +
-                `загрузок: ${bootsOf(pts)}`;
+                `ср. ${avg.toFixed(2)}, загрузок: ${bootsOf(pts)}`;
         }
     });
 
@@ -1048,12 +1123,14 @@ function renderHistoryCharts(rows) {
         color: '#27ae60',
         minSpan: 1,
         ordinal: true,
+        bootMarks: true,
         xLabel,
         legendText: (pts) => {
             const ys = pts.map(p => p.v);
+            const avg = ys.reduce((s, v) => s + v, 0) / ys.length;
             return `точек: ${pts.length}, ` +
                 `${Math.min(...ys).toFixed(1)}…${Math.max(...ys).toFixed(1)} лк, ` +
-                `загрузок: ${bootsOf(pts)}`;
+                `ср. ${avg.toFixed(1)}, загрузок: ${bootsOf(pts)}`;
         }
     });
 }
@@ -1189,6 +1266,7 @@ document.getElementById('historyForm')?.addEventListener('submit', (e) => {
 });
 document.getElementById('historyRefreshBtn')?.addEventListener('click', loadHistory);
 document.getElementById('historyTail')?.addEventListener('change', loadHistory);
+document.getElementById('historyShowAll')?.addEventListener('change', () => renderHistoryTable(historyRows));
 document.getElementById('historyClearBtn')?.addEventListener('click', clearHistory);
 
 // Обработка навигации
